@@ -1,0 +1,21 @@
+sweep_id: baseline-balanced
+description: "Balanced hyperparameter sweep for GPU-capable workstations."
+tags:
+  - default
+  - gpu
+defaults:
+  num_episodes_total: 600
+  batch_size: 64
+  epsilon_start: 1.0
+  epsilon_final: 0.05
+  epsilon_decay: 400
+  target_update: 10
+  num_envs: 8
+  num_balls: 3
+grid:
+  batch_size: [32, 64]
+  epsilon_final: [0.05, 0.02]
+  epsilon_decay: [300, 600]
+metadata:
+  owner: "ml-research"
+  notes: "Reference sweep targeting stable adversarial equilibria."

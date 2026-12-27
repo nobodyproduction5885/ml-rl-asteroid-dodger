@@ -1,0 +1,23 @@
+{
+  "sweep_id": "rapid-eval",
+  "description": "Short runs for smoke testing training loops.",
+  "tags": ["ci", "cpu"],
+  "defaults": {
+    "num_episodes_total": 60,
+    "batch_size": 32,
+    "epsilon_start": 1.0,
+    "epsilon_final": 0.1,
+    "epsilon_decay": 50,
+    "target_update": 5,
+    "num_envs": 2,
+    "num_balls": 2
+  },
+  "grid": {
+    "num_envs": [2, 4],
+    "epsilon_final": [0.1, 0.05]
+  },
+  "metadata": {
+    "owner": "automation",
+    "notes": "Targets quick regression-style coverage."
+  }
+}

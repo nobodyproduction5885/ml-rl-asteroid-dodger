@@ -1,0 +1,13 @@
+name: asteroid-dodger
+channels:
+  - defaults
+  - conda-forge
+dependencies:
+  - python=3.13
+  - pip
+  - numpy
+  - pygame
+  - pytest
+  - setuptools
+  - pip:
+    - -r requirements.txt
