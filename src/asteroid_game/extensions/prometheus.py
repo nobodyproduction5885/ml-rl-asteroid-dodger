@@ -17,7 +17,7 @@ class PrometheusExtension(Extension):
     """Attach a Prometheus collector and optionally expose an HTTP endpoint."""
 
     port: int = 9102
-    addr: str = "0.0.0.0"
+    addr: str = "127.0.0.1"
     namespace: str = "asteroid_dodger"
     enable_server: bool = True
 
@@ -42,7 +42,7 @@ class PrometheusExtension(Extension):
 
 
 def build_extension(
-    *, port: int = 9102, addr: str = "0.0.0.0", namespace: str = "asteroid_dodger"
+    *, port: int = 9102, addr: str = "127.0.0.1", namespace: str = "asteroid_dodger"
 ) -> Extension:
     """Factory used by plugin loaders to instantiate the extension."""
 
