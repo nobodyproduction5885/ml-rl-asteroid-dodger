@@ -104,7 +104,7 @@ class PrometheusEnvMetrics(EnvListener):
         }
 
 
-def start_metrics_server(port: int, addr: str = "0.0.0.0") -> None:
+def start_metrics_server(port: int, addr: str = "127.0.0.1") -> None:
     """Start the Prometheus exposition server if available."""
 
     if start_http_server is None:

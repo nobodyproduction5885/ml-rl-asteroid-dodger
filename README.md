@@ -1,24 +1,33 @@
 # Asteroid Dodger
 
-Train and evaluate a reinforcement learning agent in an obstacle avoidance game.
+**Research demo · Experimental** · Source under review
 
-## Source overview
+Train and evaluate an agent in an obstacle-avoidance game with a headless evaluation path.
 
-The workspace includes `src/`, `tests/`, `examples/`.
+[Current scope](docs/STATUS.md) · [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md)
 
-See `pyproject.toml`, `requirements.txt` for dependencies and toolchain settings.
+## Try a small example
 
-This source snapshot is under review. Some assets, datasets and local configuration may be absent. The checks below cover selected components. Full runtime behavior remains unverified.
+Start with [`examples/evaluate_no_render.py`](examples/evaluate_no_render.py).
 
-## Local data
+Use a recorded seed and checkpoint for a headless evaluation. Compare rewards over the same number of episodes. Keep optional Prometheus metrics on loopback.
 
-Keep personal workspaces, browser profiles, credentials, backups and exports outside this checkout. Use fictional test inputs. Review changes in a separate copy before sharing. Ignore rules cannot protect tracked files.
+## Scope and data
 
+The Gym wrapper is headless. Optional monitoring can listen beyond this machine when enabled. Use a loopback metrics address for local trials.
 
-## Source checks
+Use fictional inputs in a separate workspace. Keep credentials, personal data, exports and backups outside the checkout.
 
-- Build the Python wheel with python -m build --wheel.
+## Check the source
+
+Use a dedicated Python environment that meets the [project requirements](pyproject.toml). Install the Python `build` frontend in that environment before building a wheel. Start in a clean checkout at the repository root.
+
+```sh
+python -m build --wheel
+```
+
+These checks cover selected components. See [validation boundaries](docs/STATUS.md) before using the results to assess a release.
 
 ## License
 
-Source-available evaluation. See the root license file for the applicable terms. Third-party material retains its own terms.
+[Source-available evaluation](LICENSE) applies to the original project material. Third-party components retain their own terms.

@@ -106,7 +106,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--metrics-addr",
-        default="0.0.0.0",
+        default="127.0.0.1",
         help="Bind address for the Prometheus exporter (used with --metrics-port).",
     )
     parser.add_argument(
