@@ -53,6 +53,8 @@ footer{font-size:13px;margin-top:24px;overflow-wrap:anywhere}
 <tbody id="patternRows"></tbody></table></div>
 </details>
 <section><h2>Paired replay</h2><select id="cases" aria-label="Replay by level and seed"></select></section>
+<p id="visibility" hidden><label><input type="checkbox" id="reveal"> Reveal hidden rocks in replay</label>
+<br><small>The shaded region blocks sensor readings. Revealing a rock here never changes the recorded actions.</small></p>
 <div class="duo">
 <article><div class="labels"><b id="leftLabel">Baseline</b><output id="baselineState"></output></div><canvas id="baseline" width="880" height="640" aria-label="Baseline flight"></canvas></article>
 <article><div class="labels"><b id="rightLabel">Selected</b><select id="controller" hidden aria-label="Compare with baseline"><option value="selected">Challenger</option><option value="dqn">DQN</option></select><output id="selectedState"></output></div><canvas id="selected" width="880" height="640" aria-label="Comparison flight"></canvas></article>
@@ -85,6 +87,8 @@ The white dot on each rock is the point the game uses to detect a hit inside the
 const $ = id => document.getElementById(id);
 const data = JSON.parse($("data").textContent);
 const {scores, ranking, arena, holdout, tuning, cases} = data;
+const motion = data.schema === 7;
+const motionNames = {baseline:"Straight forecast",frozen:"Frozen network",selected:"Motion network"};
 const deep = data.schema === 6;
 const replay = data.schema === 5 || deep;
 const curriculum = data.schema === 4;
@@ -92,7 +96,31 @@ const campaign = data.schema === 3 || curriculum;
 const neural = data.schema === 2 || campaign;
 const span = a => a[0] + "–" + a[a.length-1];
 $("seeds").textContent = "Test seeds " + span(holdout);
-if (replay) {
+if (motion) {
+  $("headline").textContent = "How long can the pilots survive?";
+  $("policy").textContent = "All pilots see the same contacts. Crosswind adds diagonal motion. Fog hides a moving part of that field. Endurance repeats Fog for three times as long. Validation selected " + data.candidate.file + ".";
+  $("leftLabel").textContent = motionNames.baseline;
+  $("rightLabel").hidden = true;
+  $("controller").replaceChildren(new Option(motionNames.selected,"selected"),new Option(motionNames.frozen,"frozen"));
+  $("controller").hidden = false;
+  $("tuning").parentElement.hidden = true;
+  $("patterns").hidden = false;
+  const head = $("patternRows").parentElement.tHead.rows[0];
+  head.replaceChildren();
+  for (const label of ["Pattern","Limit",...Object.values(motionNames)]) {
+    const th = document.createElement("th");
+    th.textContent = label;
+    head.append(th);
+  }
+  $("patterns").querySelector("summary").textContent = "Clears and average survival in ticks";
+  for (const [pattern,group] of Object.entries(data.by_pattern)) {
+    row("patternRows",[pattern,data.limits[pattern],...Object.keys(motionNames).map(k=>{
+      const v = group[k];
+      return v.clears+"/"+v.episodes+" ("+v.ticks+")";
+    })]);
+  }
+  $("reveal").onchange = render;
+} else if (replay) {
   const promoted = data.decision.promoted;
   const label = data.candidate.file.replace(".pth", "").replace("-", " ");
   $("headline").textContent = promoted ? "New champion from " + label : "Previous champion retained";
@@ -207,7 +235,7 @@ function row(id, cells) {
 }
 const mostClears = Math.max(...Object.values(scores).map(s=>s.clears));
 for (const [name,s] of Object.entries(scores)) {
-  const label = replay ? {baseline:"Incumbent",selected:"Challenger",planner:"Planner"}[name] :
+  const label = motion ? motionNames[name] : replay ? {baseline:"Incumbent",selected:"Challenger",planner:"Planner"}[name] :
     campaign && name==="baseline" ? "Planner" :
     neural && name==="selected" ? "Challenger" : name==="dqn" ? "DQN" : name[0].toUpperCase()+name.slice(1);
   row("scores", [label, s.clears+"/"+s.episodes,
@@ -233,7 +261,10 @@ function listCases() {
   loadPair();
 }
 function draw(name, step) {
-  const r = pair[name], t = Math.min(step,r.ticks), [x,...rocks] = r.frames[t];
+  const r = pair[name], t = Math.min(step,r.ticks);
+  const [first,...rocks] = motion ? pair.track[t] : r.frames[t];
+  const x = motion ? r.positions[t] : first;
+  const fog = motion && first !== null;
   const end = t === r.ticks, hit = end && r.collision;
   const color = hit ? "#ff806a" : name==="selected" ? "#70ebd4" : "#a9bcff";
   $(name+"State").textContent = (end ? hit ? "Hit" : "Clear" : "Tick")+" "+t;
@@ -246,6 +277,12 @@ function draw(name, step) {
     ctx.fillStyle=i%4 ? "#324764" : "#708197";
     ctx.fillRect(i*197%w, (i*137+Math.floor(t/3))%h, 1.25,1.25);
   }
+  if (fog) {
+    ctx.fillStyle="#374960";
+    ctx.fillRect(first,0,data.fog.width,data.fog.bottom);
+    ctx.strokeStyle="#9cb7d4";
+    ctx.strokeRect(first,0,data.fog.width,data.fog.bottom);
+  }
   const y=h-50;
   ctx.strokeStyle=color; ctx.lineWidth=1; ctx.strokeRect(x,y,50,40);
   ctx.fillStyle=color; ctx.beginPath();
@@ -253,6 +290,8 @@ function draw(name, step) {
   ctx.closePath();ctx.fill();
   ctx.fillStyle="#1d3553";ctx.fillRect(x+22,y+15,6,10);
   for (const [cx,cy] of rocks) {
+    if (motion && (cy<0 || cy>=h)) continue;
+    if (fog && !$("reveal").checked && cy<data.fog.bottom && first<=cx && cx<first+data.fog.width) continue;
     const radius=arena.asteroid_radius;
     ctx.fillStyle="#9e533d";ctx.strokeStyle="#ffae79";
     ctx.beginPath();ctx.arc(cx,cy,radius,0,2*Math.PI);ctx.fill();ctx.stroke();
@@ -279,6 +318,10 @@ function loadPair() {
   pause();
   const results = cases[+picker.value].results;
   pair={baseline:results.baseline,selected:results[$("controller").value]};
+  if (motion) {
+    pair.track=cases[+picker.value].track;
+    $("visibility").hidden=pair.track[0][0]===null;
+  }
   time.max=Math.max(pair.baseline.ticks,pair.selected.ticks);
   time.value=Math.max(0,Math.min(pair.baseline.ticks,pair.selected.ticks)-18);
   render();

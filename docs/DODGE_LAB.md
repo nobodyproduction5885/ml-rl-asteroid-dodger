@@ -361,3 +361,67 @@ Their scores describe sensitivity to training, not independent test sets.
 Use the newest directory with `deep_flight.py` for the next block.
 The original replay command only supports the earlier sensor network.
 Keep model files and reports outside the checkout.
+
+## Motion and endurance
+
+Pass a completed deep flight directory with a 26-tick neural champion.
+The command uses the same CPU dependencies and runs regression tests,
+training, validation and all gameplay automatically. It prints the path
+of a self-contained HTML report in a new directory outside the checkout.
+
+```sh
+python -I -B scripts/motion_lab.py --source ../dodge-reviews/dodge-EXAMPLE
+```
+
+Every case uses 12 rocks. Each spawn samples a vertical speed from 7
+through 15 pixels per tick. The diagonal modes add 1–4 pixels per tick
+to the left or right. Side-wall rebounds preserve the remaining travel
+distance. The simulator still checks the rock's bottom point after each
+step. Collisions and rewards use the complete scene.
+
+| Flight | Limit | Change from the preceding flight |
+| --- | ---: | --- |
+| Variable | 320 | Vertical motion at individual speeds |
+| Crosswind | 320 | Adds diagonal motion and wall rebounds |
+| Fog | 320 | A 200 by 180 pixel region sweeps horizontally at 3 pixels per tick |
+| Endurance | 960 | Continues the same obscured flight for up to 640 extra ticks |
+
+For a given seed, all four flights share spawn draws and vertical
+trajectories. Crosswind, Fog and Endurance share the same horizontal
+trajectories too. A rock's center must be on screen and outside the
+obscured rectangle to appear on the sensor. Visible contacts include
+exact position and velocity. Hidden rocks remain in the physics engine.
+The forecast uses only current contacts and always spans 26 ticks,
+including near timeout. The pilots cannot see the time limit, so
+Endurance exactly repeats its matching Fog flight until impact or
+tick 320. These two scores are correlated.
+
+### Deterministic and neural controls
+
+All three pilots receive the same collision forecast for each scene.
+The straight forecast keeps the original tie-breaking rule. Maximize
+time to predicted impact, then minimize travel distance, then prefer
+waiting, left and right in that order. The frozen network reuses the
+verified deep flight weights. The motion network starts from a new
+initialization and uses the same architecture and 18 features.
+
+The first generation follows the training teacher. Two more generations
+collect teacher labels along the network's own trajectories. The
+teacher uses the same masked forecast. Each generation uses 20 seeds
+per short pattern and adds four extra copies of the final 24 labeled
+states of failed flights. Rank checkpoints by total validation clears
+and then the sum of mean survival fractions across patterns. Break
+exact ties in favor of the earlier generation. No pilot receives
+teacher actions in validation or final testing.
+
+With the default seed 510001, training starts at offsets 0, 100 and 200.
+Validation uses offsets 300–311. The final comparison uses offsets
+500–549 for all pilots. To repeat on fresh layouts, increase `--seed`
+by 1000. Choose a block after the source run. The motion experiment
+keeps all checkpoints and leaves the original champion unchanged.
+
+The report shows clears and mean ticks for each pattern. Compare
+survival within a pattern because flight limits differ. The replay
+stores one checked asteroid track per case and separate ship positions.
+Use the reveal checkbox during Fog or Endurance to inspect the hidden
+rocks after scoring. This display preference cannot affect the pilots.

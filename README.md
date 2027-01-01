@@ -43,6 +43,11 @@ The report compares both networks and a planner on fresh flights.
 networks over three generations. It forecasts visible collisions up to
 26 ticks ahead and adds a faster, staggered Barrage to the comparison.
 
+[Motion and endurance](docs/DODGE_LAB.md#motion-and-endurance) compares
+the deterministic straight forecast, the frozen deep flight champion
+and a newly trained network. It measures how diagonal motion, limited
+visibility and longer flights affect each pilot.
+
 ## Try a small example
 
 Start with [`examples/evaluate_no_render.py`](examples/evaluate_no_render.py).
