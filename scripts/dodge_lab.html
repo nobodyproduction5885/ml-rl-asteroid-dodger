@@ -40,6 +40,13 @@ footer{font-size:13px;margin-top:24px;overflow-wrap:anywhere}
 <table aria-label="Held-out results">
 <thead><tr><th>Policy</th><th>Cleared</th><th>Hits</th><th>Avg. ticks</th><th>Avg. reward</th></tr></thead>
 <tbody id="scores"></tbody></table>
+<details id="replayRounds" hidden open>
+<summary>Training and retention checks</summary>
+<p id="retention"></p>
+<div class="scroll"><table aria-label="Training rounds and validation clears">
+<thead><tr><th>Round</th><th>Tier</th><th>Corrections</th><th>Storm</th><th>Gates</th><th>Slalom</th><th>Eligible</th></tr></thead>
+<tbody id="roundRows"></tbody></table></div>
+</details>
 <details id="patterns" hidden open><summary>Clears by pattern</summary>
 <div class="scroll"><table aria-label="Test clears by pattern">
 <thead><tr><th>Pattern</th><th>Random</th><th>Planner</th><th>Shuffled</th><th>Staged</th><th>Guided</th></tr></thead>
@@ -47,7 +54,7 @@ footer{font-size:13px;margin-top:24px;overflow-wrap:anywhere}
 </details>
 <section><h2>Paired replay</h2><select id="cases" aria-label="Replay by level and seed"></select></section>
 <div class="duo">
-<article><div class="labels"><b>Baseline</b><output id="baselineState"></output></div><canvas id="baseline" width="880" height="640" aria-label="Baseline flight"></canvas></article>
+<article><div class="labels"><b id="leftLabel">Baseline</b><output id="baselineState"></output></div><canvas id="baseline" width="880" height="640" aria-label="Baseline flight"></canvas></article>
 <article><div class="labels"><b id="rightLabel">Selected</b><select id="controller" hidden aria-label="Compare with baseline"><option value="selected">Challenger</option><option value="dqn">DQN</option></select><output id="selectedState"></output></div><canvas id="selected" width="880" height="640" aria-label="Comparison flight"></canvas></article>
 </div>
 <div class="controls">
@@ -78,12 +85,42 @@ The white dot on each rock is the point the game uses to detect a hit inside the
 const $ = id => document.getElementById(id);
 const data = JSON.parse($("data").textContent);
 const {scores, ranking, arena, holdout, tuning, cases} = data;
+const replay = data.schema === 5;
 const curriculum = data.schema === 4;
 const campaign = data.schema === 3 || curriculum;
 const neural = data.schema === 2 || campaign;
 const span = a => a[0] + "–" + a[a.length-1];
 $("seeds").textContent = "Test seeds " + span(holdout);
-if (curriculum) {
+if (replay) {
+  const promoted = data.decision.promoted;
+  const label = data.candidate.file.replace(".pth", "").replace("-", " ");
+  $("headline").textContent = promoted ? "New champion from " + label : "Previous champion retained";
+  $("policy").textContent = "The challenger is " + label + ". The table shows fresh test flights after selection. Compare the same flight against the challenger or the planner.";
+  $("leftLabel").textContent = "Incumbent";
+  $("rightLabel").hidden = true;
+  $("controller").replaceChildren(new Option("Challenger","selected"),new Option("Planner","planner"));
+  $("controller").hidden = false;
+  $("tuning").parentElement.hidden = true;
+  $("patterns").hidden = false;
+  $("patternRows").parentElement.tHead.rows[0].replaceChildren();
+  for (const title of ["Pattern","Incumbent","Challenger","Planner"]) {
+    const th = document.createElement("th");
+    th.textContent = title;
+    $("patternRows").parentElement.tHead.rows[0].append(th);
+  }
+  for (const [pattern,group] of Object.entries(data.by_pattern)) {
+    row("patternRows",[pattern,...["baseline","selected","planner"].map(k=>group[k].clears+"/"+group[k].episodes)]);
+  }
+  $("replayRounds").hidden = false;
+  const clears = rows => rows.filter(r=>!r.collision).length;
+  const {baseline,selected} = data.confirmation;
+  $("retention").textContent = "Validation uses 16 flights per pattern. Corrections accumulate across rounds. The separate 24-flight Storm check went from " +
+    clears(baseline.Storm) + " to " + clears(selected.Storm) + " clears. Previously cleared Gates and Slalom flights lost in that check: " +
+    ["Gates","Slalom"].reduce((n,p)=>n+baseline[p].filter((r,i)=>!r.collision && selected[p][i].collision).length,0) + ".";
+  const patterns = ["Storm","Gates","Slalom"];
+  row("roundRows",["Incumbent","–","–",...patterns.map(p=>clears(data.initial[p])),"–"]);
+  data.rounds.forEach((r,i)=>row("roundRows",[i+1,r.tier,r.corrections,...patterns.map(p=>r.validation[p].clears),r.eligible?"Yes":"No"]));
+} else if (curriculum) {
   $("headline").textContent = "Can the ship fly without its teacher?";
   $("policy").textContent = "All three networks trained on the same 96 layouts per seed. Staged starts easy. Guided also gets planner help for the first 64 episodes. Each neural ship flies on its own here.";
   $("patterns").hidden = false;
@@ -153,7 +190,8 @@ function row(id, cells) {
 }
 const mostClears = Math.max(...Object.values(scores).map(s=>s.clears));
 for (const [name,s] of Object.entries(scores)) {
-  const label = campaign && name==="baseline" ? "Planner" :
+  const label = replay ? {baseline:"Incumbent",selected:"Challenger",planner:"Planner"}[name] :
+    campaign && name==="baseline" ? "Planner" :
     neural && name==="selected" ? "Challenger" : name==="dqn" ? "DQN" : name[0].toUpperCase()+name.slice(1);
   row("scores", [label, s.clears+"/"+s.episodes,
     s.episodes-s.clears, s.ticks, s.reward]);

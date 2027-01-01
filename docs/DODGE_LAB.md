@@ -224,3 +224,71 @@ across seeds. A method can gain on Gates while losing on Storm. The groups
 match episode counts, but longer survival produces more learning updates.
 Guided training also uses extra planner computation. The experiment does
 not separate the effects of action suggestions and the disagreement penalty.
+
+## Failure replay
+
+Pass the directory containing the curriculum report and its checkpoints.
+For each subsequent generation pass the last replay directory instead.
+Use only trusted local runs. The digest checks detect changed bytes,
+but anyone who can replace the manifest can also replace its digest.
+
+```sh
+python -I -B scripts/storm_replay.py --source ../dodge-reviews/dodge-EXAMPLE
+```
+
+The command runs regression tests and makes a separate output directory.
+It copies and verifies either the guided model or the previous winner.
+All training, selection and gameplay run on the CPU without a display.
+Keep the reports, manifests and weights together outside the checkout.
+The printed HTML file works offline.
+
+### Training
+
+Each of four rounds tries 12 ordinary Storm layouts and 12 groups of
+three Ambush layouts. Ambush aims two to five staggered rocks at the
+opening lane and its flanks. It fixes the entire opening before play.
+Within each group, take the earliest collision that a planner can avoid
+from the start. A planner clear does not guarantee every state along
+the neural trajectory can still be rescued. Skip groups with no planner
+clear. Use successful layouts for planner demonstrations too.
+
+Ambush starts at tier 2. A clear rate of at most 25% on the selected
+Ambush layouts lowers the tier. At least 75% raises it. Empty samples
+leave it unchanged. Tiers 1 through 4 increase speed from 9 to 12 pixels
+per tick and tighten spacing. These deliberately difficult samples are
+training feedback. The test always uses tier 3 with no adversarial search.
+
+Recreate each failed flight from its seed and recorded actions. Check
+the last 24 sensor readings against the original trajectory and ask a
+16-tick planner for a correction where at least one next move looks safe.
+Each round takes 180 optimizer steps. Each batch mixes 64 demonstration
+states, 32 corrections accumulated so far (extra demonstrations if
+empty) and 32 decisions from successful incumbent Gates and Slalom
+flights. Mirror each example and swap left and right. The objective is
+action imitation. Neural pilots fly unassisted during evaluation.
+
+### Champion selection
+
+Each checkpoint competes against the original incumbent on 16 seeds per
+pattern. It must clear more Storm flights without reducing average Storm
+reward and preserve every prior Gates and Slalom clear. Rank eligible
+models by Storm clears and reward, breaking ties in favor of earlier
+rounds. The best must pass the same rules on 24 fresh confirmation seeds.
+Failing either check retains the incumbent. The report still shows the
+strongest challenger when none qualifies.
+
+The default first generation starts at 120001 or 1000 past the final
+curriculum test seed, whichever is greater. Round starts are spaced 100
+seeds apart and each uses at most 36 seeds. Rehearsal begins at offset
+450, validation at 500, confirmation at 600 and final testing at 700.
+Only after the decision do all three pilots fly the same four patterns
+on 24 test seeds each (`--size` allows 1 to 50). Test results never
+decide promotion. Inspect the per-pattern totals and paired regressions.
+Retention on the two selection panels cannot guarantee performance
+on every future flight.
+
+`results.json` records training layouts, checkpoint hashes, validation
+summaries, confirmation flights and final replays. After the review is
+saved, `champion.json` records the winner, previous checkpoint and next
+seed block (+1000). Reusing an older source repeats its seed block.
+Continue from the newest completed directory even after a rejection.

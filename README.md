@@ -34,6 +34,11 @@ shuffled training, staged training and staged training with a planner
 as a temporary teacher. One network flies Storm and two moving-gap
 patterns. All gameplay, checkpoint selection and evaluation run headlessly.
 
+[Failure replay](docs/DODGE_LAB.md#failure-replay) continues training from
+the guided checkpoint or a retained champion. It mines Storm collisions,
+generates targeted Ambush layouts and rehearses previously cleared gaps.
+The report compares both networks and a planner on fresh flights.
+
 ## Try a small example
 
 Start with [`examples/evaluate_no_render.py`](examples/evaluate_no_render.py).
