@@ -48,6 +48,11 @@ the deterministic straight forecast, the frozen deep flight champion
 and a newly trained network. It measures how diagonal motion, limited
 visibility and longer flights affect each pilot.
 
+[Memory and tracking](docs/DODGE_LAB.md#memory-and-tracking) follows
+previously seen rocks through fog and learns where unseen rocks could
+cross the ship. The comparison includes a tracker alone, a route
+planner and the same recurrent network with its memory reset each tick.
+
 ## Try a small example
 
 Start with [`examples/evaluate_no_render.py`](examples/evaluate_no_render.py).

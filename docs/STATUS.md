@@ -48,6 +48,12 @@ a moving rectangle. All policies receive forecasts from the same visible
 positions and velocities. The experiment does not estimate velocities
 from pixels or retain tracks during occlusion.
 
+[Memory and tracking](DODGE_LAB.md#memory-and-tracking) adds a separate
+Endurance experiment. Known tracks assume perfectly measured, constant
+velocity between wall reflections. The network estimates the risk of
+newly discovered rocks. A low prediction error does not guarantee a
+higher survival rate. Compare flight outcomes separately.
+
 Start with the [source instructions](../README.md) and the [example or implementation](../examples/evaluate_no_render.py). Compare the observed result with the expected behavior before relying on it.
 
 Run `python scripts/check-public-source.py` with Python 3.10 or later for an offline link and inventory check. It does not install dependencies, start a service or validate application behavior.
@@ -68,6 +74,7 @@ The status labels below come from source or project notes. A TODO records an ide
 - [`tests/test_storm_replay.py`](../tests/test_storm_replay.py)
 - [`tests/test_deep_flight.py`](../tests/test_deep_flight.py)
 - [`tests/test_motion_lab.py`](../tests/test_motion_lab.py)
+- [`tests/test_memory_lab.py`](../tests/test_memory_lab.py)
 - [`tests/test_adversarial_components.py`](../tests/test_adversarial_components.py)
 - [`tests/test_agents.py`](../tests/test_agents.py)
 - [`tests/test_cli.py`](../tests/test_cli.py)

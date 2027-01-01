@@ -87,8 +87,9 @@ The white dot on each rock is the point the game uses to detect a hit inside the
 const $ = id => document.getElementById(id);
 const data = JSON.parse($("data").textContent);
 const {scores, ranking, arena, holdout, tuning, cases} = data;
-const motion = data.schema === 7;
-const motionNames = {baseline:"Straight forecast",frozen:"Frozen network",selected:"Motion network"};
+const memory = data.schema === 8;
+const motion = data.schema === 7 || memory;
+const motionNames = memory ? {baseline:"Straight forecast",frozen:"Frozen network",tracked:"Tracked forecast",route:"Safe routes",reset:"Reset GRU",selected:"Memory GRU"} : {baseline:"Straight forecast",frozen:"Frozen network",selected:"Motion network"};
 const deep = data.schema === 6;
 const replay = data.schema === 5 || deep;
 const curriculum = data.schema === 4;
@@ -101,7 +102,22 @@ if (motion) {
   $("policy").textContent = "All pilots see the same contacts. Crosswind adds diagonal motion. Fog hides a moving part of that field. Endurance repeats Fog for three times as long. Validation selected " + data.candidate.file + ".";
   $("leftLabel").textContent = motionNames.baseline;
   $("rightLabel").hidden = true;
-  $("controller").replaceChildren(new Option(motionNames.selected,"selected"),new Option(motionNames.frozen,"frozen"));
+  $("controller").replaceChildren(...Object.keys(motionNames).slice(1).reverse().map(k=>new Option(motionNames[k],k)));
+  if (memory) {
+    $("headline").textContent = "Does memory improve survival in fog?";
+    $("policy").textContent = "The tracker carries known rocks through fog. Safe routes plans around them. The recurrent network (GRU) estimates the risk of unseen rocks on each route. Reset GRU forgets its neural state every tick. Validation selected " + data.candidate.file + ".";
+    $("campaign").hidden = false;
+    $("campaign").querySelector("summary").textContent = "Endurance training and hidden-risk prediction";
+    const head = $("models").parentElement.tHead.rows[0];
+    head.replaceChildren();
+    for(const title of ["Epoch","Validation clears","Mean ticks","Selected"]) {
+      const th=document.createElement("th");
+      th.textContent=title;
+      head.append(th);
+    }
+    for(const r of data.rounds) row("models",[r.epoch,r.validation.clears+"/"+r.validation.episodes,r.validation.ticks,r.checkpoint.file===data.candidate.file?"Yes":""]);
+    $("selection").textContent = "Mean squared error for newly discovered threats on the same held-out routes (lower is better). Memory GRU scored " + data.calibration.brier.toFixed(5) + " and Reset GRU scored " + data.calibration.reset_brier.toFixed(5) + ".";
+  }
   $("controller").hidden = false;
   $("tuning").parentElement.hidden = true;
   $("patterns").hidden = false;

@@ -425,3 +425,77 @@ survival within a pattern because flight limits differ. The replay
 stores one checked asteroid track per case and separate ship positions.
 Use the reveal checkbox during Fog or Endurance to inspect the hidden
 rocks after scoring. This display preference cannot affect the pilots.
+
+## Memory and tracking
+
+Use the same completed deep flight directory as for the motion experiment.
+The command runs its regression tests, trains on long flights, verifies
+each checkpoint and prints a paired offline report. The original
+champion stays unchanged.
+
+```sh
+python -I -B scripts/memory_lab.py --source ../dodge-reviews/dodge-EXAMPLE
+```
+
+### What the pilots know
+
+All pilots see the same visible contacts. The stateful pilots also
+receive the left edge of the visible fog rectangle. They never receive
+the simulator's asteroid objects, identifiers, random seed, future
+spawns or replay frames. Each flight starts with empty tracks and
+fresh neural state.
+
+The tracker advances observed positions by their measured velocities,
+reflecting them at walls. It keeps a missing prediction only while
+the predicted center is inside fog. An exact match on position and
+velocity at reappearance keeps that rock from counting as a new threat.
+Identical contacts share a track. These assumptions rely on exact
+integer observations and deterministic motion in this simulator.
+
+The recurrent model is a 32-unit gated recurrent unit (GRU). Inputs
+encode the current fog position and counts of visible, tracked but
+hidden, newly discovered and upper-screen contacts. For each of 79
+ship positions it predicts the probability that a rock still unknown
+at this tick will threaten that position 6–16 ticks ahead. Training
+labels come from projecting each new sighting backward in the training
+timeline to identify earlier decisions it could affect. The final
+16 steps of each flight are excluded from the loss because follow-up
+is incomplete. The model only reads observations in time order.
+
+### Controls and decisions
+
+| Pilot | Decision rule |
+| --- | --- |
+| Straight forecast | Original deterministic control using current observations |
+| Frozen network | Verified deep flight champion using current observations |
+| Tracked forecast | Same straight rule plus retained hidden contacts |
+| Safe routes | Tracked contacts and a 26-tick path search |
+| Reset GRU | Same route planner with learned risk and neural state cleared every tick |
+| Memory GRU | Same weights and tracker with neural state carried between ticks |
+
+The route planner first filters for positions reachable on tick 12
+that still permit a safe path through tick 26. It scores these positions
+by predicted exposure plus small penalties for travel and proximity
+to a wall. It rewards up to six lanes of clearance on either side
+from threats crossing in the first 20 ticks. This leaves room to dodge
+rocks appearing late. Safe routes omits the learned exposure term. When no path
+survives the known threats, all three route pilots fall back to the
+tracked straight forecast. With no fog, the neural risk term is off.
+
+### Evaluation
+
+The default block starts at seed 610001. Generate 48 Endurance flights
+using Safe routes and train for six epochs in ordered 48-tick windows.
+Carry hidden state across windows of the same flight and exclude padding
+from the loss. Evaluate epochs 2, 4 and 6 on 12 Endurance flights at
+offsets 100–111. Select by clears, then mean ticks, then earlier epoch.
+At offsets 500–549 all six pilots fly each of the four motion patterns.
+The Fog and Endurance cases share their first 320 ticks. Increase
+`--seed` by 1000 for a new block.
+
+The report also measures mean squared probability error (Brier score)
+for the two GRU modes on the same held-out Safe routes observations.
+Lower is better. The score averages over lanes and time, so nearby
+measurements are correlated. Compare Memory GRU with Reset GRU for
+the effect of remembering history, and with Safe routes for the effect
+of adding learned risk to the planner.

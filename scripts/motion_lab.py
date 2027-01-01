@@ -123,6 +123,9 @@ def neural(pilot):
 
 def flight(pattern, seed, policy, *, samples=None, track=None):
     env = MotionArena(pattern, seed)
+    # Stateful pilots start fresh and receive only the visible sensor stream.
+    begin = getattr(policy, "begin_flight", None)
+    observe = begin() if begin else None
     moves = 0
     total = 0
     positions = []
@@ -140,9 +143,14 @@ def flight(pattern, seed, policy, *, samples=None, track=None):
     record()
     while True:
         lane = env.player_x // deep.STEP
-        masks = forecast(env.contacts)
-        action = policy(lane, masks)
+        if observe is None:
+            masks = forecast(env.contacts)
+            action = policy(lane, masks)
+        else:
+            action = observe(lane, env.contacts, env.fog_left())
         if samples is not None:
+            if observe is not None:
+                raise ValueError("Motion labels require a stateless policy")
             label = deep.teacher(lane, masks)
             if label is not None:
                 samples.append((deep.features(lane, masks), label))
