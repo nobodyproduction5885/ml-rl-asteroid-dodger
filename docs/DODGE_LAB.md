@@ -70,3 +70,35 @@ and an input fingerprint. HEAD alone cannot identify uncommitted changes.
 Archive the grid and exact source alongside a run when reproducing a
 result. This is a heuristic search using simulator state, with no DQN
 training, checkpoint loading, telemetry or external services.
+
+## Compare CPU neural agents
+
+Use a dedicated Python environment with NumPy and PyTorch. The comparison
+requires support for loading weights with `weights_only=True`. The original
+offline sweep above still works without either package.
+
+```sh
+python -I -B scripts/compare_dqn.py --seed 45001 --size 24 --episodes 32
+```
+
+The command runs the planner and neural regression tests first. It trains
+one Deep Q-Network (DQN) per difficulty because the observation length
+depends on the number of asteroids. Each uses one CPU thread and a fixed
+episode budget. The final weights are saved, reloaded and checked for
+finite values and exact equality before greedy evaluation. A failed load
+stops the comparison. Keep the three weight files and both reports local.
+
+With the example command the training environments and agents use seeds
+45001 through 45003. Evaluation uses 45004 through 45027 on each level.
+The two earlier Storm failures, 25027 and 25039, are separate regression
+cases. Change the seed range when using the results to tune a new model.
+Use 2–200 training episodes per level and 1–50 evaluation seeds.
+
+The table compares random actions, the earlier 18-tick planner, a 24-tick
+challenger and the DQN. Both planners use 12 pixels of extra clearance.
+Use the right-hand selector to replay either challenger or DQN against the
+baseline on the same seed. The DQN sees the normalized observation while
+the planners use visible coordinates and known game mechanics. This
+compares outcomes under different information and compute budgets.
+The JSON file records each training return, update count, checkpoint
+digest, library versions and held-out results. No winner is promoted.

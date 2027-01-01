@@ -42,7 +42,7 @@ footer{font-size:13px;margin-top:24px;overflow-wrap:anywhere}
 <section><h2>Paired replay</h2><select id="cases" aria-label="Replay by level and seed"></select></section>
 <div class="duo">
 <article><div class="labels"><b>Baseline</b><output id="baselineState"></output></div><canvas id="baseline" width="880" height="640" aria-label="Baseline flight"></canvas></article>
-<article><div class="labels"><b>Selected</b><output id="selectedState"></output></div><canvas id="selected" width="880" height="640" aria-label="Selected flight"></canvas></article>
+<article><div class="labels"><b id="rightLabel">Selected</b><select id="controller" hidden aria-label="Compare with baseline"><option value="selected">Challenger</option><option value="dqn">DQN</option></select><output id="selectedState"></output></div><canvas id="selected" width="880" height="640" aria-label="Comparison flight"></canvas></article>
 </div>
 <div class="controls">
 <button id="play">Play</button><input type="range" min="0" id="time" aria-label="Replay tick">
@@ -62,14 +62,26 @@ The white dot on each rock is the point the game uses to detect a hit inside the
 const $ = id => document.getElementById(id);
 const data = JSON.parse($("data").textContent);
 const {scores, ranking, arena, holdout, tuning, cases} = data;
-const winner = ranking[0].policy;
+const neural = data.schema === 2;
 const span = a => a[0] + "–" + a[a.length-1];
 $("seeds").textContent = "Test seeds " + span(holdout);
-$("headline").textContent = "Selected policy cleared " + scores.selected.clears + " of " + scores.selected.episodes + " trials";
-$("policy").textContent = "Lookahead " + winner.lookahead + " ticks · Margin " + winner.margin +
-  " px. Previous gap planner: " + data.baseline.lookahead + " ticks / " + data.baseline.margin +
-  " px. Each clear lasts " + arena.max_timesteps + " ticks. These seeds were held out of selection.";
-$("tuning").textContent = ranking.length + " candidates · Tuning seeds " + span(tuning);
+if (neural) {
+  $("headline").textContent = "Neural agent vs. two planners";
+  $("policy").textContent = "One CPU DQN per difficulty, " + data.training.Drift.episodes +
+    " training episodes each. Baseline looks ahead " + data.baseline.lookahead +
+    " ticks, challenger " + data.challenger.lookahead + ". Both use a " +
+    data.baseline.margin + " px margin. Change the right ship to compare flights.";
+  $("tuning").parentElement.hidden = true;
+  $("rightLabel").hidden = true;
+  $("controller").hidden = false;
+} else {
+  const winner = ranking[0].policy;
+  $("headline").textContent = "Selected policy cleared " + scores.selected.clears + " of " + scores.selected.episodes + " trials";
+  $("policy").textContent = "Lookahead " + winner.lookahead + " ticks · Margin " + winner.margin +
+    " px. Previous gap planner: " + data.baseline.lookahead + " ticks / " + data.baseline.margin +
+    " px. Each clear lasts " + arena.max_timesteps + " ticks. These seeds were held out of selection.";
+  $("tuning").textContent = ranking.length + " candidates · Tuning seeds " + span(tuning);
+}
 $("source").textContent = data.source.system + " · Python " + data.source.python +
   " · Checkout " + (data.source.checkout_head || "unknown") + " · Inputs SHA-256 " + data.source.inputs_sha256;
 function row(id, cells) {
@@ -77,19 +89,28 @@ function row(id, cells) {
   for (const cell of cells) tr.insertCell().textContent = cell;
 }
 for (const [name,s] of Object.entries(scores)) {
-  row("scores", [name[0].toUpperCase()+name.slice(1), s.clears+"/"+s.episodes,
+  const label = neural && name==="selected" ? "Challenger" : name==="dqn" ? "DQN" : name[0].toUpperCase()+name.slice(1);
+  row("scores", [label, s.clears+"/"+s.episodes,
     s.episodes-s.clears, s.ticks, s.reward]);
 }
-for (const s of ranking) row("grid",[s.policy.lookahead+" ticks",s.policy.margin+" px",
+for (const s of ranking || []) row("grid",[s.policy.lookahead+" ticks",s.policy.margin+" px",
   s.clears+"/"+s.episodes,s.reward,s.moves]);
 const picker = $("cases"), time = $("time");
 let timer = null, pair;
-const delta = c => c.results.selected.reward - c.results.baseline.reward;
-cases.sort((a,b) => delta(a)-delta(b));
-cases.forEach((c,i) => {
-  const tag = delta(c)<0 ? "regression" : c.results.selected.collision ? "hit" : "clear";
-  picker.add(new Option(c.level+" · "+c.seed+" · "+tag, i));
-});
+function listCases() {
+  const previous = cases[+picker.value];
+  const key = $("controller").value;
+  const delta = c => c.results[key].reward - c.results.baseline.reward;
+  cases.sort((a,b) => delta(a)-delta(b));
+  const keep = picker.options.length ? cases.indexOf(previous) : 0;
+  picker.replaceChildren();
+  cases.forEach((c,i) => {
+    const tag = delta(c)<0 ? "regression" : c.results[key].collision ? "hit" : "clear";
+    picker.add(new Option(c.level+" · "+c.seed+" · "+tag, i));
+  });
+  picker.value=keep;
+  loadPair();
+}
 function draw(name, step) {
   const r = pair[name], t = Math.min(step,r.ticks), [x,...rocks] = r.frames[t];
   const end = t === r.ticks, hit = end && r.collision;
@@ -134,7 +155,9 @@ function start() {
   },+$("speed").value);
 }
 function loadPair() {
-  pause();pair=cases[+picker.value].results;
+  pause();
+  const results = cases[+picker.value].results;
+  pair={baseline:results.baseline,selected:results[$("controller").value]};
   time.max=Math.max(pair.baseline.ticks,pair.selected.ticks);
   time.value=Math.max(0,Math.min(pair.baseline.ticks,pair.selected.ticks)-18);
   render();
@@ -142,7 +165,8 @@ function loadPair() {
 $("play").onclick=()=>timer===null ? start() : pause();
 $("speed").onchange=()=>{if(timer!==null){pause();start();}};
 picker.onchange=loadPair;
+$("controller").onchange=listCases;
 time.oninput=()=>{pause();render();};
-loadPair();
+listCases();
 </script>
 </html>

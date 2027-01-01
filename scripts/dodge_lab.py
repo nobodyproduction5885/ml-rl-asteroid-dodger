@@ -13,6 +13,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from random import Random
 from statistics import mean
+from typing import Protocol
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -141,7 +142,13 @@ def candidates(grid: Path) -> list[Policy]:
     return policies
 
 
-def play(level: str, seed: int, policy: Policy | None, record: bool = False) -> dict:
+class Controller(Protocol):
+    def act(self, env: AsteroidDodgerEnv) -> int: ...
+
+
+def play(
+    level: str, seed: int, policy: Controller | None, record: bool = False
+) -> dict:
     count, speed = LEVELS[level]
     env = AsteroidDodgerEnv(
         **ARENA, num_asteroids=count, asteroid_speed=speed, seed=seed
@@ -228,8 +235,8 @@ def experiment(grid: Path, seed: int, size: int) -> dict:
     }
 
 
-def source_info(grid: Path) -> dict:
-    paths = [Path(__file__), TEMPLATE, grid]
+def source_info(input_file: Path) -> dict:
+    paths = [Path(__file__), TEMPLATE, input_file]
     paths.extend(sorted((ROOT / "src/asteroid_game").rglob("*.py")))
     fingerprint = hashlib.sha256()
     for path in paths:
@@ -248,19 +255,27 @@ def source_info(grid: Path) -> dict:
     )
 
 
-def write_report(data: dict, parent: Path) -> Path:
+def new_run(parent: Path) -> Path:
     parent = parent.resolve()
     if parent.is_relative_to(ROOT):
         raise ValueError("Keep reports outside the checkout")
+    parent.mkdir(parents=True, exist_ok=True)
+    return Path(tempfile.mkdtemp(prefix="dodge-", dir=parent))
+
+
+def save_review(data: dict, run: Path) -> None:
     payload = json.dumps(data, allow_nan=False, separators=(",", ":"))
     template = TEMPLATE.read_text(encoding="utf-8")
     if template.count("__RESULTS__") != 1:
         raise ValueError("Missing unique replay placeholder")
     page = template.replace("__RESULTS__", payload.replace("<", "\\u003c"))
-    parent.mkdir(parents=True, exist_ok=True)
-    run = Path(tempfile.mkdtemp(prefix="dodge-", dir=parent))
     (run / "results.json").write_text(payload + "\n", encoding="utf-8")
     (run / "review.html").write_text(page, encoding="utf-8")
+
+
+def write_report(data: dict, parent: Path) -> Path:
+    run = new_run(parent)
+    save_review(data, run)
     return run
 
 

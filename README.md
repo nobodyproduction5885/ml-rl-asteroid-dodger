@@ -20,6 +20,11 @@ then compares the selected policy with two controls on separate seeds.
 It requires no installed packages, game window, model files or network.
 See the [experiment guide](docs/DODGE_LAB.md) to adjust the search.
 
+With NumPy and a CPU build of PyTorch installed, you can also
+[train and compare a neural agent](docs/DODGE_LAB.md#compare-cpu-neural-agents).
+The optional comparison uses fresh test seeds and saves verified weights
+beside the report.
+
 ## Try a small example
 
 Start with [`examples/evaluate_no_render.py`](examples/evaluate_no_render.py).

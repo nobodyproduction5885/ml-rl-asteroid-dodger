@@ -12,6 +12,11 @@ simulator's point collision test. The replay visualizes saved positions.
 Results do not establish neural training quality, Gym rendering, adversarial
 performance or interactive game performance.
 
+The [optional DQN comparison](DODGE_LAB.md#compare-cpu-neural-agents)
+trains one CPU model for each asteroid count. It measures greedy play after
+a fixed training budget and checks the saved weights. A single training
+seed per difficulty gives limited evidence about learning across runs.
+
 Start with the [source instructions](../README.md) and the [example or implementation](../examples/evaluate_no_render.py). Compare the observed result with the expected behavior before relying on it.
 
 Run `python scripts/check-public-source.py` with Python 3.10 or later for an offline link and inventory check. It does not install dependencies, start a service or validate application behavior.
@@ -26,7 +31,7 @@ The status labels below come from source or project notes. A TODO records an ide
 ## Test references
 
 - [`tests/test_dodge_lab.py`](../tests/test_dodge_lab.py)
-
+- [`tests/test_compare_dqn.py`](../tests/test_compare_dqn.py)
 - [`tests/test_adversarial_components.py`](../tests/test_adversarial_components.py)
 - [`tests/test_agents.py`](../tests/test_agents.py)
 - [`tests/test_cli.py`](../tests/test_cli.py)
