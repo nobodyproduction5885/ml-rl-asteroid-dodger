@@ -25,6 +25,10 @@ With NumPy and a CPU build of PyTorch installed, you can also
 The optional comparison uses fresh test seeds and saves verified weights
 beside the report.
 
+To compare two training rewards over multiple seeds, run the
+[training campaign](docs/DODGE_LAB.md#compare-training-rewards). It tests
+saved models at three stages and shows the results alongside paired replays.
+
 ## Try a small example
 
 Start with [`examples/evaluate_no_render.py`](examples/evaluate_no_render.py).

@@ -102,3 +102,64 @@ the planners use visible coordinates and known game mechanics. This
 compares outcomes under different information and compute budgets.
 The JSON file records each training return, update count, checkpoint
 digest, library versions and held-out results. No winner is promoted.
+
+## Compare training rewards
+
+From a dedicated NumPy and PyTorch environment, run the complete CPU
+experiment with one command.
+
+```sh
+python -I -B scripts/train_campaign.py --seed 72001 --size 24 --workers 3
+```
+
+The runner checks sensors, reward calculations, seed separation, model
+selection and checkpoint integrity first. Each worker uses one PyTorch
+thread. Omit `--workers` to train one model at a time. Use 1–3 workers
+and 1–50 test seeds. The run directory holds 54 local weight files,
+`results.json` and `review.html`. Keep them outside the checkout.
+
+### What the networks see
+
+Each sensor reports how soon a visible asteroid would hit a ship held at
+a nearby horizontal position. The middle position is the ship's current
+location. Sensors extend one player-speed increment at a time to each
+side, with as many positions per side as asteroids in the level.
+Outside the arena and at immediate impact the reading is 1. It falls
+linearly to 1/16 at 16 ticks and is zero beyond that horizon. The inputs
+use the game's geometry and speed. No planner actions are supplied.
+
+Both networks learn through the same replay buffer and DQN architecture.
+Each level and training seed uses the same starting weights and episode
+layouts for both rewards. The training episode seed is
+`(training_seed + 1) * 2**32 + episode`, starting at episode 1.
+
+- **Scaled** divides the original game reward by 100.
+- **Shaped** starts with that same value, subtracts 0.1 times the sensor
+  reading at the intended position and subtracts 0.002 for a move.
+
+Evaluation always uses the original game rewards. An episode ends on
+impact or at 320 ticks. Longer survival gives more training transitions,
+so the same episode budget can produce different update counts.
+
+### How to read the results
+
+1. The default training seeds are 72001–72003. The runner reloads
+   checkpoints at 32, 48 and 72 episodes, checks each digest and rejects
+   non-finite parameters. Each checkpoint flies validation seeds
+   72004–72011. The table shows validation clears at each stage.
+2. Each training seed contributes one checkpoint per level and reward.
+   Rank by clears, then mean reward, fewer moves, earlier checkpoint
+   and lower seed. A star marks the validation winner across the three
+   seeds for that level and reward.
+3. After all selections are fixed, the runner scores each seed's chosen
+   checkpoint on 72012–72035. Compare the Test column across seeds to see
+   how stable the results are. The headline table and replays use the
+   starred models. They cover 72 flights on 24 distinct seeds across
+   three levels. The planner and random control use those same flights.
+4. Switch the right ship between Shaped and Scaled. The current flight
+   stays selected when the list reorders by reward difference. Inspect
+   the largest losses against the 18-tick planner before changing a reward.
+
+The campaign has different observations, training budgets and seed ranges
+from the raw-input comparison. Use a fresh disjoint seed range for a new
+test after using the previous test results to change the experiment.

@@ -17,6 +17,13 @@ trains one CPU model for each asteroid count. It measures greedy play after
 a fixed training budget and checks the saved weights. A single training
 seed per difficulty gives limited evidence about learning across runs.
 
+The [training campaign](DODGE_LAB.md#compare-training-rewards) compares
+two DQN reward functions with common risk sensors, three training seeds
+and checkpoint selection on separate validation flights. The new inputs
+and training schedule differ from the original raw-observation experiment.
+Compare rewards within the campaign. Cross-run differences cannot identify
+the effect of reward shaping alone.
+
 Start with the [source instructions](../README.md) and the [example or implementation](../examples/evaluate_no_render.py). Compare the observed result with the expected behavior before relying on it.
 
 Run `python scripts/check-public-source.py` with Python 3.10 or later for an offline link and inventory check. It does not install dependencies, start a service or validate application behavior.
@@ -32,6 +39,7 @@ The status labels below come from source or project notes. A TODO records an ide
 
 - [`tests/test_dodge_lab.py`](../tests/test_dodge_lab.py)
 - [`tests/test_compare_dqn.py`](../tests/test_compare_dqn.py)
+- [`tests/test_train_campaign.py`](../tests/test_train_campaign.py)
 - [`tests/test_adversarial_components.py`](../tests/test_adversarial_components.py)
 - [`tests/test_agents.py`](../tests/test_agents.py)
 - [`tests/test_cli.py`](../tests/test_cli.py)

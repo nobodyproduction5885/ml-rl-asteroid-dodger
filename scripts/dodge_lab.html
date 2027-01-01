@@ -18,7 +18,8 @@ table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
 td,th{padding:9px 8px;border-bottom:1px solid #273245;text-align:right}
 th{font-size:13px;color:#adbed3;font-weight:500}
 td:first-child,th:first-child{text-align:left}
-#scores tr:last-child,#grid tr:first-child{color:#70ebd4;background:#10302f}
+#scores .leader,#grid tr:first-child{color:#70ebd4;background:#10302f}
+.scroll{overflow-x:auto}
 section,details{margin-top:26px}
 select,button{font:inherit;border:1px solid #44546e;color:inherit;background:#172338;padding:7px 12px;border-radius:6px;max-width:100%;cursor:pointer}
 button{background:#70ebd4;color:#061e25;font-weight:650;min-width:86px}
@@ -50,6 +51,16 @@ footer{font-size:13px;margin-top:24px;overflow-wrap:anywhere}
 </div>
 <p><small>Both flights use the same asteroid pattern. Each stops at impact or the time limit.
 The white dot on each rock is the point the game uses to detect a hit inside the ship’s box.</small></p>
+<details id="campaign" hidden open>
+<summary>Checkpoint comparison</summary>
+<p id="selection"></p>
+<div class="scroll">
+<table aria-label="Validation and test clears by training seed">
+<thead><tr><th>Level / reward</th><th>Seed</th><th>32 ep.</th><th>48 ep.</th><th>72 ep.</th><th>Picked</th><th>Test</th></tr></thead>
+<tbody id="models"></tbody>
+</table>
+</div>
+</details>
 <details open><summary id="tuning">Tuning results</summary>
 <p>Ranked by clears, then mean reward, then fewer movement commands.</p>
 <table aria-label="Tuning results"><thead><tr><th>Lookahead</th><th>Margin</th><th>Cleared</th><th>Avg. reward</th><th>Moves</th></tr></thead><tbody id="grid"></tbody></table>
@@ -62,10 +73,31 @@ The white dot on each rock is the point the game uses to detect a hit inside the
 const $ = id => document.getElementById(id);
 const data = JSON.parse($("data").textContent);
 const {scores, ranking, arena, holdout, tuning, cases} = data;
-const neural = data.schema === 2;
+const campaign = data.schema === 3;
+const neural = data.schema === 2 || campaign;
 const span = a => a[0] + "–" + a[a.length-1];
 $("seeds").textContent = "Test seeds " + span(holdout);
-if (neural) {
+if (campaign) {
+  $("headline").textContent = "How reward shaping changes survival";
+  $("policy").textContent = "Compare the 18-tick planner with two DQNs. Both see the same hazard sensors. The shaped model gets an extra training penalty for risk and movement. Every flight below uses the original game score.";
+  $("tuning").parentElement.hidden = true;
+  $("campaign").hidden = false;
+  $("rightLabel").hidden = true;
+  $("controller").replaceChildren(new Option("Shaped", "shaped"), new Option("Scaled", "scaled"));
+  $("controller").hidden = false;
+  $("selection").textContent = "Columns show clears on " + data.validation.length +
+    " validation flights after each training stage. Picked shows the preferred episode for that seed. A star marks the model used above. Test shows clears on " +
+    holdout.length + " separate flights per level.";
+  for (const [level, groups] of Object.entries(data.training)) {
+    for (const [name, group] of Object.entries(groups)) {
+      for (const run of group.runs) {
+        const chosen = run.best.file === group.chosen.file;
+        row("models", [level + " / " + name, run.seed, ...run.checkpoints.map(c=>c.validation.clears),
+          run.best.episode + (chosen ? " ★" : ""), run.test.clears]);
+      }
+    }
+  }
+} else if (neural) {
   $("headline").textContent = "Neural agent vs. two planners";
   $("policy").textContent = "One CPU DQN per difficulty, " + data.training.Drift.episodes +
     " training episodes each. Baseline looks ahead " + data.baseline.lookahead +
@@ -88,10 +120,13 @@ function row(id, cells) {
   const tr = $(id).insertRow();
   for (const cell of cells) tr.insertCell().textContent = cell;
 }
+const mostClears = Math.max(...Object.values(scores).map(s=>s.clears));
 for (const [name,s] of Object.entries(scores)) {
-  const label = neural && name==="selected" ? "Challenger" : name==="dqn" ? "DQN" : name[0].toUpperCase()+name.slice(1);
+  const label = campaign && name==="baseline" ? "Planner" :
+    neural && name==="selected" ? "Challenger" : name==="dqn" ? "DQN" : name[0].toUpperCase()+name.slice(1);
   row("scores", [label, s.clears+"/"+s.episodes,
     s.episodes-s.clears, s.ticks, s.reward]);
+  if (s.clears === mostClears) $("scores").lastElementChild.classList.add("leader");
 }
 for (const s of ranking || []) row("grid",[s.policy.lookahead+" ticks",s.policy.margin+" px",
   s.clears+"/"+s.episodes,s.reward,s.moves]);
