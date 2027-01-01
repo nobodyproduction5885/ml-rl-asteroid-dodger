@@ -292,3 +292,72 @@ summaries, confirmation flights and final replays. After the review is
 saved, `champion.json` records the winner, previous checkpoint and next
 seed block (+1000). Reusing an older source repeats its seed block.
 Continue from the newest completed directory even after a rejection.
+
+## Deep flight
+
+Use the directory of a completed failure replay or deep flight run as
+the source. Install the same CPU training dependencies as for failure
+replay. The command runs regression tests, training, model selection
+and headless gameplay, then prints an offline report path.
+
+```sh
+python -I -B scripts/deep_flight.py --source ../dodge-reviews/dodge-EXAMPLE
+```
+
+The source champion flies as the incumbent. Three new networks start
+from independent random weights. Generation one uses common expert
+demonstrations from 16 layouts per pattern. In generations two and three,
+each network flies its own Storm, Ambush and Barrage training layouts.
+Four groups of three variants per pattern compete for inclusion. Prefer
+the earliest collision or, on equal survival, the most disagreements
+with the teacher. Skip layouts the teacher cannot clear. Keep the
+demonstrations, label states visited by the network, and replay the last
+24 labeled decisions from failures eight extra times. Each generation
+adds 250 optimizer updates with balanced wait and move examples and
+mirrored actions.
+
+### Forecast and training target
+
+For up to 26 future ticks, project visible rocks onto all 79 possible
+ship positions in the 440-pixel arena. The forecast ends at the episode
+limit and ignores hidden rocks and future respawns. Overlap follows the
+simulator's strict bottom-point collision test. For each next position
+measure time to impact, the smallest spare movement budget to reach a
+clear position at each tick, and whether that budget goes negative.
+Also measure distance, first impact and survival for three simple
+trajectories that wait or drift in either direction toward an open lane.
+These 18 values feed a 32-unit hidden layer and three action scores.
+The network alone picks the highest-scoring action. The training
+teacher works backward through the forecast to identify moves that
+still admit a safe path, preferring a clear straight escape.
+
+Barrage alternates a single 56–64 pixel opening around the center for
+a 50-pixel ship. Its two flanks are offset by one tick. Rocks descend
+14 pixels per tick. Each layout is fixed before play. Barrage is
+reported separately so it cannot hide changes to the original four
+patterns. It may challenge different policies to different degrees.
+
+### Comparing generations
+
+The first block starts at 400001 or the source's next seed, whichever
+is higher. Initial demonstrations use offsets 0–15. Initialization
+offsets 20, 40 and 60 each start two sets of 12 mining seeds at an
+additional offset of 100 and 200. Validation uses offsets 400–415.
+Require more Storm clears without a mean reward loss, preserve every
+Gates and Slalom clear and allow no decrease in Ambush or Barrage clears.
+Rank qualifying checkpoints first, then compare total clears, Storm
+clears and summed mean rewards. Exact ties favor earlier generations
+within each seed and then the lower seed across finalists.
+
+The winning challenger must repeat the checks on offsets 500–523.
+Only after deciding whether to promote it do all three finalists,
+the incumbent and the 18-tick planner fly offsets 700–749. The report
+replays the selected challenger and planner against the incumbent.
+The training table shows each finalist's test total. The JSON also
+records each finalist's results by pattern. No test score affects selection.
+The three initializations share demonstrations and evaluation layouts.
+Their scores describe sensitivity to training, not independent test sets.
+
+Use the newest directory with `deep_flight.py` for the next block.
+The original replay command only supports the earlier sensor network.
+Keep model files and reports outside the checkout.

@@ -39,6 +39,10 @@ the guided checkpoint or a retained champion. It mines Storm collisions,
 generates targeted Ambush layouts and rehearses previously cleared gaps.
 The report compares both networks and a planner on fresh flights.
 
+[Deep flight](docs/DODGE_LAB.md#deep-flight) trains three independent
+networks over three generations. It forecasts visible collisions up to
+26 ticks ahead and adds a faster, staggered Barrage to the comparison.
+
 ## Try a small example
 
 Start with [`examples/evaluate_no_render.py`](examples/evaluate_no_render.py).

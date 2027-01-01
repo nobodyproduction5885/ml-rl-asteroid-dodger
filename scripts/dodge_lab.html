@@ -85,7 +85,8 @@ The white dot on each rock is the point the game uses to detect a hit inside the
 const $ = id => document.getElementById(id);
 const data = JSON.parse($("data").textContent);
 const {scores, ranking, arena, holdout, tuning, cases} = data;
-const replay = data.schema === 5;
+const deep = data.schema === 6;
+const replay = data.schema === 5 || deep;
 const curriculum = data.schema === 4;
 const campaign = data.schema === 3 || curriculum;
 const neural = data.schema === 2 || campaign;
@@ -114,12 +115,28 @@ if (replay) {
   $("replayRounds").hidden = false;
   const clears = rows => rows.filter(r=>!r.collision).length;
   const {baseline,selected} = data.confirmation;
-  $("retention").textContent = "Validation uses 16 flights per pattern. Corrections accumulate across rounds. The separate 24-flight Storm check went from " +
+  $("retention").textContent = "Validation uses 16 flights per pattern. The separate 24-flight Storm check went from " +
     clears(baseline.Storm) + " to " + clears(selected.Storm) + " clears. Previously cleared Gates and Slalom flights lost in that check: " +
     ["Gates","Slalom"].reduce((n,p)=>n+baseline[p].filter((r,i)=>!r.collision && selected[p][i].collision).length,0) + ".";
-  const patterns = ["Storm","Gates","Slalom"];
-  row("roundRows",["Incumbent","–","–",...patterns.map(p=>clears(data.initial[p])),"–"]);
-  data.rounds.forEach((r,i)=>row("roundRows",[i+1,r.tier,r.corrections,...patterns.map(p=>r.validation[p].clears),r.eligible?"Yes":"No"]));
+  const patterns = deep ? Object.keys(data.by_pattern) : ["Storm","Gates","Slalom"];
+  if (deep) {
+    $("policy").textContent = "Three independent networks trained for three generations each. " +
+      "The challenger is " + data.candidate.file + ". Only visible rocks feed the 26-tick forecast. The teacher is off during evaluation.";
+    const head = $("roundRows").parentElement.tHead.rows[0];
+    head.replaceChildren();
+    for (const title of ["Seed","Generation","Examples",...patterns,"Eligible","Test clears"]) {
+      const th = document.createElement("th");
+      th.textContent = title;
+      head.append(th);
+    }
+    $("retention").textContent += " Each seed's validation winner also flew the same 250 test cases. Tests never decide promotion.";
+  }
+  row("roundRows",["Incumbent","-","-",...patterns.map(p=>clears(data.initial[p])),"-",...(deep?[scores.baseline.clears]:[])]);
+  data.rounds.forEach((r,i)=>{
+    const first = deep ? [r.seed,r.generation,r.samples] : [i+1,r.tier,r.corrections];
+    const test = r.test ? Object.values(r.test).reduce((n,v)=>n+v.clears,0) : "-";
+    row("roundRows",[...first,...patterns.map(p=>r.validation[p].clears),r.eligible?"Yes":"No",...(deep?[test]:[])]);
+  });
 } else if (curriculum) {
   $("headline").textContent = "Can the ship fly without its teacher?";
   $("policy").textContent = "All three networks trained on the same 96 layouts per seed. Staged starts easy. Guided also gets planner help for the first 64 episodes. Each neural ship flies on its own here.";
