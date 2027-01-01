@@ -29,6 +29,11 @@ To compare two training rewards over multiple seeds, run the
 [training campaign](docs/DODGE_LAB.md#compare-training-rewards). It tests
 saved models at three stages and shows the results alongside paired replays.
 
+The [Storm curriculum](docs/DODGE_LAB.md#storm-curriculum) compares
+shuffled training, staged training and staged training with a planner
+as a temporary teacher. One network flies Storm and two moving-gap
+patterns. All gameplay, checkpoint selection and evaluation run headlessly.
+
 ## Try a small example
 
 Start with [`examples/evaluate_no_render.py`](examples/evaluate_no_render.py).

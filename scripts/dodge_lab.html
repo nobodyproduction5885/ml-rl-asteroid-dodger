@@ -40,6 +40,11 @@ footer{font-size:13px;margin-top:24px;overflow-wrap:anywhere}
 <table aria-label="Held-out results">
 <thead><tr><th>Policy</th><th>Cleared</th><th>Hits</th><th>Avg. ticks</th><th>Avg. reward</th></tr></thead>
 <tbody id="scores"></tbody></table>
+<details id="patterns" hidden open><summary>Clears by pattern</summary>
+<div class="scroll"><table aria-label="Test clears by pattern">
+<thead><tr><th>Pattern</th><th>Random</th><th>Planner</th><th>Shuffled</th><th>Staged</th><th>Guided</th></tr></thead>
+<tbody id="patternRows"></tbody></table></div>
+</details>
 <section><h2>Paired replay</h2><select id="cases" aria-label="Replay by level and seed"></select></section>
 <div class="duo">
 <article><div class="labels"><b>Baseline</b><output id="baselineState"></output></div><canvas id="baseline" width="880" height="640" aria-label="Baseline flight"></canvas></article>
@@ -73,11 +78,37 @@ The white dot on each rock is the point the game uses to detect a hit inside the
 const $ = id => document.getElementById(id);
 const data = JSON.parse($("data").textContent);
 const {scores, ranking, arena, holdout, tuning, cases} = data;
-const campaign = data.schema === 3;
+const curriculum = data.schema === 4;
+const campaign = data.schema === 3 || curriculum;
 const neural = data.schema === 2 || campaign;
 const span = a => a[0] + "–" + a[a.length-1];
 $("seeds").textContent = "Test seeds " + span(holdout);
-if (campaign) {
+if (curriculum) {
+  $("headline").textContent = "Can the ship fly without its teacher?";
+  $("policy").textContent = "All three networks trained on the same 96 layouts per seed. Staged starts easy. Guided also gets planner help for the first 64 episodes. Each neural ship flies on its own here.";
+  $("patterns").hidden = false;
+  for (const [pattern, group] of Object.entries(data.by_pattern)) {
+    row("patternRows", [pattern, ...["random","baseline","shuffled","staged","guided"].map(k=>group[k].clears+"/"+group[k].episodes)]);
+  }
+  $("tuning").parentElement.hidden = true;
+  $("campaign").hidden = false;
+  $("rightLabel").hidden = true;
+  $("controller").replaceChildren(new Option("Guided","guided"), new Option("Staged","staged"), new Option("Shuffled","shuffled"));
+  $("controller").hidden = false;
+  $("selection").textContent = "Each stage shows clears across " + data.validation.length * 3 +
+    " validation flights. Picked shows the best episode for each seed. Stars mark the three models in the replay. Test shows clears out of " + cases.length + " new flights.";
+  const headings = $("models").parentElement.tHead.rows[0].cells;
+  headings[0].textContent = "Training";
+  headings[3].textContent = "64 ep.";
+  headings[4].textContent = "96 ep.";
+  for (const [mode, group] of Object.entries(data.training)) {
+    for (const run of group.runs) {
+      const chosen = run.best.file === group.chosen.file;
+      row("models",[mode,run.seed,...run.checkpoints.map(c=>c.validation.clears),
+        run.best.episode + (chosen ? " ★" : ""), run.test.clears]);
+    }
+  }
+} else if (campaign) {
   $("headline").textContent = "How reward shaping changes survival";
   $("policy").textContent = "Compare the 18-tick planner with two DQNs. Both see the same hazard sensors. The shaped model gets an extra training penalty for risk and movement. Every flight below uses the original game score.";
   $("tuning").parentElement.hidden = true;

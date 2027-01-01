@@ -153,6 +153,13 @@ def play(
     env = AsteroidDodgerEnv(
         **ARENA, num_asteroids=count, asteroid_speed=speed, seed=seed
     )
+    return rollout(env, seed, policy, record)
+
+
+def rollout(
+    env: AsteroidDodgerEnv, seed: int, policy: Controller | None, record: bool = False
+) -> dict:
+    """Play one initialized layout, including any scripted asteroid spawns."""
     # Keep the random control independent of asteroid spawns.
     control = Random(f"control-{seed}")
     total = 0.0
@@ -235,8 +242,8 @@ def experiment(grid: Path, seed: int, size: int) -> dict:
     }
 
 
-def source_info(input_file: Path) -> dict:
-    paths = [Path(__file__), TEMPLATE, input_file]
+def source_info(input_file: Path, *additional: Path) -> dict:
+    paths = [Path(__file__), TEMPLATE, input_file, *additional]
     paths.extend(sorted((ROOT / "src/asteroid_game").rglob("*.py")))
     fingerprint = hashlib.sha256()
     for path in paths:

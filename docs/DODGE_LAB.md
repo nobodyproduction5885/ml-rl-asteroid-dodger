@@ -163,3 +163,64 @@ so the same episode budget can produce different update counts.
 The campaign has different observations, training budgets and seed ranges
 from the raw-input comparison. Use a fresh disjoint seed range for a new
 test after using the previous test results to change the experiment.
+
+## Storm curriculum
+
+Run from the source checkout with NumPy and CPU PyTorch available.
+
+```sh
+python -I -B scripts/storm_curriculum.py --seed 96001 --size 24 --workers 3
+```
+
+This runs the curriculum regression tests, trains nine networks, verifies
+27 checkpoints and plays the evaluation flights automatically. Use one to
+three workers and one to 50 test seeds. Each worker uses one PyTorch
+thread. Keep the weight files, JSON results and offline replay local.
+
+### Flight patterns
+
+Every layout has 12 rocks, so a single model can use the same 25 risk
+sensors across all stages. Each episode lasts at most 320 ticks.
+
+| Pattern | Descent per tick | Challenge |
+| --- | ---: | --- |
+| Warmup | 5 px | Slow random rocks, training only |
+| Storm | 11 px | Original random Storm environment |
+| Gates | 10 px | Each row shifts a 110 px opening by 35–50 px |
+| Slalom | 13 px | An 80 px opening alternates sides, shifting by 50–70 px |
+
+The two new patterns precompute each row from the seed. Only the central
+gap fits the 50 px ship. The usable range for its left edge is 60 px in
+Gates and 30 px in Slalom. The simulator tests the bottom point of each
+rock. Position, speed and collision rules are identical for all pilots.
+
+### Training and evaluation
+
+The three methods start with matched weights for each initialization
+and use the same 96 layouts. They share the shaped reward and update
+schedule from the training campaign.
+
+- **Shuffled** randomizes the order of all 96 layouts.
+- **Staged** presents 16 episodes each of Warmup, Storm, Gates and
+  Slalom, followed by eight cycles of all four patterns.
+- **Guided** uses the staged order. For episodes 1–64 the 18-tick planner
+  supplies a suggested action. The chance of taking its action starts at
+  75% and drops by 75/64 percentage points each episode. A different
+  executed action incurs a 0.08 training penalty. From episode 65 onward
+  the planner gives no new advice. Earlier transitions remain available
+  for experience replay.
+
+The default initialization seeds are 96001–96003. Checkpoints at episodes
+32, 64 and 96 fly eight validation seeds (96004–96011) per pattern.
+Rank by total clears, then mean reward, fewer movements, earlier checkpoint
+and lower seed. Selection finishes before any test flight. On both
+validation and test flights, the DQN chooses actions greedily using only
+its sensors. Scoring uses the original game rewards.
+
+The 72 default test flights use seeds 96012–96035 across three patterns.
+The report shows the chosen policy per method and the preferred checkpoint
+for every initialization. Check both the per-pattern clears and the spread
+across seeds. A method can gain on Gates while losing on Storm. The groups
+match episode counts, but longer survival produces more learning updates.
+Guided training also uses extra planner computation. The experiment does
+not separate the effects of action suggestions and the disagreement penalty.
