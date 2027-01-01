@@ -6,6 +6,12 @@ The Gym wrapper is headless. Optional monitoring can listen beyond this machine 
 
 ## Validation boundaries
 
+The [offline policy experiment](DODGE_LAB.md) measures rule-based avoidance
+in the single-player simulator. It uses visible game coordinates and the
+simulator's point collision test. The replay visualizes saved positions.
+Results do not establish neural training quality, Gym rendering, adversarial
+performance or interactive game performance.
+
 Start with the [source instructions](../README.md) and the [example or implementation](../examples/evaluate_no_render.py). Compare the observed result with the expected behavior before relying on it.
 
 Run `python scripts/check-public-source.py` with Python 3.10 or later for an offline link and inventory check. It does not install dependencies, start a service or validate application behavior.
@@ -18,6 +24,8 @@ The status labels below come from source or project notes. A TODO records an ide
 - **Unavailable** · The headless Gym wrapper does not render. [Source](../src/asteroid_game/gym_env.py)
 
 ## Test references
+
+- [`tests/test_dodge_lab.py`](../tests/test_dodge_lab.py)
 
 - [`tests/test_adversarial_components.py`](../tests/test_adversarial_components.py)
 - [`tests/test_agents.py`](../tests/test_agents.py)

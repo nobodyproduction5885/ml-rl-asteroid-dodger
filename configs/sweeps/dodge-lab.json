@@ -1,0 +1,8 @@
+{
+  "sweep_id": "dodge",
+  "description": "Search reaction time in ticks and lateral margin in pixels.",
+  "grid": {
+    "lookahead": [14, 18, 20, 24],
+    "margin": [0, 5, 12]
+  }
+}

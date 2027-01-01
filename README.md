@@ -6,6 +6,20 @@ Train and evaluate an agent in an obstacle-avoidance game with a headless evalua
 
 [Current scope](docs/STATUS.md) · [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md)
 
+## Generate and review a policy
+
+From a source checkout with Python 3.11 or newer, run the offline experiment.
+
+```sh
+python -I -B -S scripts/dodge_lab.py --seed 25001 --size 24
+```
+
+Open the printed `review.html` path to replay both ships on the same asteroid
+patterns. The command runs regression tests, tunes 12 rule-based policies,
+then compares the selected policy with two controls on separate seeds.
+It requires no installed packages, game window, model files or network.
+See the [experiment guide](docs/DODGE_LAB.md) to adjust the search.
+
 ## Try a small example
 
 Start with [`examples/evaluate_no_render.py`](examples/evaluate_no_render.py).

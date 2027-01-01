@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Asteroid Dodger · Flight review</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#0a101b;color:#f2f6ff;font:16px/1.5 system-ui,sans-serif}
+main{max-width:1040px;margin:auto;padding:32px 4vw 60px}
+small,footer,p{color:#aabbd0}p{margin:6px 0 16px}
+header,section,.controls,.labels{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header{border-bottom:1px solid #2c394c;padding-bottom:14px}
+header strong{letter-spacing:2px;text-transform:uppercase;font-size:12px;color:#70ebd4}
+h1{font-size:clamp(26px,4vw,40px);letter-spacing:-1px;line-height:1.2;margin:22px 0 6px}
+h2{font-size:20px;margin:0}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+td,th{padding:9px 8px;border-bottom:1px solid #273245;text-align:right}
+th{font-size:13px;color:#adbed3;font-weight:500}
+td:first-child,th:first-child{text-align:left}
+#scores tr:last-child,#grid tr:first-child{color:#70ebd4;background:#10302f}
+section,details{margin-top:26px}
+select,button{font:inherit;border:1px solid #44546e;color:inherit;background:#172338;padding:7px 12px;border-radius:6px;max-width:100%;cursor:pointer}
+button{background:#70ebd4;color:#061e25;font-weight:650;min-width:86px}
+.duo{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:12px 0}
+article{min-width:0;background:#111c2d;border:1px solid #2c394c;border-radius:10px;overflow:hidden}
+.labels{padding:10px 14px;font-size:14px}
+canvas{display:block;width:100%;height:auto}
+.controls input{flex:1;min-width:80px;accent-color:#70ebd4}
+output{font:14px monospace}
+summary{cursor:pointer;font-weight:600}
+footer{font-size:13px;margin-top:24px;overflow-wrap:anywhere}
+@media(max-width:600px){main{padding:16px 12px 36px}td,th{font-size:12px;padding:7px 3px}.labels{padding:6px 8px;font-size:12px;gap:2px}.duo{gap:6px}.controls{gap:6px}button,select{font-size:14px}}
+</style>
+<main>
+<header><strong>Asteroid Dodger &nbsp; / &nbsp; Flight review</strong><small id="seeds"></small></header>
+<h1 id="headline"></h1>
+<p id="policy"></p>
+<table aria-label="Held-out results">
+<thead><tr><th>Policy</th><th>Cleared</th><th>Hits</th><th>Avg. ticks</th><th>Avg. reward</th></tr></thead>
+<tbody id="scores"></tbody></table>
+<section><h2>Paired replay</h2><select id="cases" aria-label="Replay by level and seed"></select></section>
+<div class="duo">
+<article><div class="labels"><b>Baseline</b><output id="baselineState"></output></div><canvas id="baseline" width="880" height="640" aria-label="Baseline flight"></canvas></article>
+<article><div class="labels"><b>Selected</b><output id="selectedState"></output></div><canvas id="selected" width="880" height="640" aria-label="Selected flight"></canvas></article>
+</div>
+<div class="controls">
+<button id="play">Play</button><input type="range" min="0" id="time" aria-label="Replay tick">
+<output id="tick"></output><select id="speed" aria-label="Speed"><option value="80">0.5×</option><option value="40" selected>1×</option><option value="20">2×</option></select>
+</div>
+<p><small>Both flights use the same asteroid pattern. Each stops at impact or the time limit.
+The white dot on each rock is the point the game uses to detect a hit inside the ship’s box.</small></p>
+<details open><summary id="tuning">Tuning results</summary>
+<p>Ranked by clears, then mean reward, then fewer movement commands.</p>
+<table aria-label="Tuning results"><thead><tr><th>Lookahead</th><th>Margin</th><th>Cleared</th><th>Avg. reward</th><th>Moves</th></tr></thead><tbody id="grid"></tbody></table>
+</details>
+<footer id="source"></footer>
+</main>
+<script id="data" type="application/json">__RESULTS__</script>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const data = JSON.parse($("data").textContent);
+const {scores, ranking, arena, holdout, tuning, cases} = data;
+const winner = ranking[0].policy;
+const span = a => a[0] + "–" + a[a.length-1];
+$("seeds").textContent = "Test seeds " + span(holdout);
+$("headline").textContent = "Selected policy cleared " + scores.selected.clears + " of " + scores.selected.episodes + " trials";
+$("policy").textContent = "Lookahead " + winner.lookahead + " ticks · Margin " + winner.margin +
+  " px. Previous gap planner: " + data.baseline.lookahead + " ticks / " + data.baseline.margin +
+  " px. Each clear lasts " + arena.max_timesteps + " ticks. These seeds were held out of selection.";
+$("tuning").textContent = ranking.length + " candidates · Tuning seeds " + span(tuning);
+$("source").textContent = data.source.system + " · Python " + data.source.python +
+  " · Checkout " + (data.source.checkout_head || "unknown") + " · Inputs SHA-256 " + data.source.inputs_sha256;
+function row(id, cells) {
+  const tr = $(id).insertRow();
+  for (const cell of cells) tr.insertCell().textContent = cell;
+}
+for (const [name,s] of Object.entries(scores)) {
+  row("scores", [name[0].toUpperCase()+name.slice(1), s.clears+"/"+s.episodes,
+    s.episodes-s.clears, s.ticks, s.reward]);
+}
+for (const s of ranking) row("grid",[s.policy.lookahead+" ticks",s.policy.margin+" px",
+  s.clears+"/"+s.episodes,s.reward,s.moves]);
+const picker = $("cases"), time = $("time");
+let timer = null, pair;
+const delta = c => c.results.selected.reward - c.results.baseline.reward;
+cases.sort((a,b) => delta(a)-delta(b));
+cases.forEach((c,i) => {
+  const tag = delta(c)<0 ? "regression" : c.results.selected.collision ? "hit" : "clear";
+  picker.add(new Option(c.level+" · "+c.seed+" · "+tag, i));
+});
+function draw(name, step) {
+  const r = pair[name], t = Math.min(step,r.ticks), [x,...rocks] = r.frames[t];
+  const end = t === r.ticks, hit = end && r.collision;
+  const color = hit ? "#ff806a" : name==="selected" ? "#70ebd4" : "#a9bcff";
+  $(name+"State").textContent = (end ? hit ? "Hit" : "Clear" : "Tick")+" "+t;
+  $(name+"State").style.color = color;
+  const ctx = $(name).getContext("2d"), w = arena.width, h = arena.height;
+  ctx.setTransform(880/w,0,0,640/h,0,0);
+  ctx.fillStyle = hit ? "#271721" : "#090f20";
+  ctx.fillRect(0,0,w,h);
+  for(let i=1;i<=105;i++) {
+    ctx.fillStyle=i%4 ? "#324764" : "#708197";
+    ctx.fillRect(i*197%w, (i*137+Math.floor(t/3))%h, 1.25,1.25);
+  }
+  const y=h-50;
+  ctx.strokeStyle=color; ctx.lineWidth=1; ctx.strokeRect(x,y,50,40);
+  ctx.fillStyle=color; ctx.beginPath();
+  ctx.moveTo(x+25,y+3);ctx.lineTo(x+47,y+36);ctx.lineTo(x+25,y+29);ctx.lineTo(x+3,y+36);
+  ctx.closePath();ctx.fill();
+  ctx.fillStyle="#1d3553";ctx.fillRect(x+22,y+15,6,10);
+  for (const [cx,cy] of rocks) {
+    const radius=arena.asteroid_radius;
+    ctx.fillStyle="#9e533d";ctx.strokeStyle="#ffae79";
+    ctx.beginPath();ctx.arc(cx,cy,radius,0,2*Math.PI);ctx.fill();ctx.stroke();
+    ctx.fillStyle="#d7895c";ctx.beginPath();ctx.arc(cx-3,cy-3,4,0,2*Math.PI);ctx.fill();
+    ctx.fillStyle="white";ctx.beginPath();ctx.arc(cx,cy+radius,2,0,2*Math.PI);ctx.fill();
+  }
+}
+function render() {
+  $("tick").textContent=time.value+" / "+time.max;
+  for (const name of ["baseline","selected"]) draw(name,+time.value);
+}
+function pause() {
+  clearInterval(timer);timer=null;$("play").textContent="Play";
+}
+function start() {
+  if (time.value===time.max) time.value=0;
+  render();$("play").textContent="Pause";
+  timer=setInterval(()=>{
+    time.stepUp();render();
+    if(time.value===time.max) pause();
+  },+$("speed").value);
+}
+function loadPair() {
+  pause();pair=cases[+picker.value].results;
+  time.max=Math.max(pair.baseline.ticks,pair.selected.ticks);
+  time.value=Math.max(0,Math.min(pair.baseline.ticks,pair.selected.ticks)-18);
+  render();
+}
+$("play").onclick=()=>timer===null ? start() : pause();
+$("speed").onchange=()=>{if(timer!==null){pause();start();}};
+picker.onchange=loadPair;
+time.oninput=()=>{pause();render();};
+loadPair();
+</script>
+</html>
