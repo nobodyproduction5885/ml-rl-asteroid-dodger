@@ -88,6 +88,12 @@ adaptive switching on a separate set of 25,000 layouts. The offline
 reader checks both attack panels and the saved qualification. A failed
 promotion leaves the incumbent bundle in place.
 
+[Horizon Endurance](DODGE_LAB.md#horizon-endurance) scores ten profiles
+on 4,096 validation layouts and freezes one for 50,000 new paired flights.
+It uses the promoted Hybrid as the control. The five targeted failures
+are development evidence only. All six survival milestones, the minimum
+gain, statistical support and the short-warning requirement still apply.
+
 Start with the [source instructions](../README.md) and the [example or implementation](../examples/evaluate_no_render.py). Compare the observed result with the expected behavior before relying on it.
 
 Run `python scripts/check-public-source.py` with Python 3.10 or later for an offline link and inventory check. It does not install dependencies, start a service or validate application behavior.
@@ -114,6 +120,7 @@ The status labels below come from source or project notes. A TODO records an ide
 - [`tests/test_qualification.py`](../tests/test_qualification.py)
 - [`tests/test_predictive_lab.py`](../tests/test_predictive_lab.py)
 - [`tests/test_hybrid_lab.py`](../tests/test_hybrid_lab.py)
+- [`tests/test_horizon.py`](../tests/test_horizon.py)
 - [`tests/test_relay_lab.py`](../tests/test_relay_lab.py)
 - [`tests/test_endurance_review.py`](../tests/test_endurance_review.py)
 - [`tests/test_adversarial_components.py`](../tests/test_adversarial_components.py)

@@ -108,7 +108,22 @@ __OTHER____END__    <h2>Promotion requirements</h2><table><tbody id="gates"></tb
     <p>The __PILOT_LOWER__ must pass every check on ordinary layouts. A collision on the last tick misses that milestone.</p>
   </section>
 </div>
-<footer>Safe routes is the deterministic planner. Short-warning impacts give the ship at most eight ticks to react.
+__HORIZON__<div class="grid">
+  <section>
+    <h2>Short-warning crashes by flight time</h2>
+    <table><thead><tr><th>Tick range</th><th>Hybrid</th><th>Horizon</th><th>Change</th></tr></thead>
+      <tbody id="impact-count"></tbody></table>
+    <p>Each crash belongs to the range containing its impact tick.</p>
+  </section>
+  <section>
+    <h2>Crashes per 100,000 ticks</h2>
+    <table><thead><tr><th>Tick range</th><th>Hybrid</th><th>Horizon</th></tr></thead>
+      <tbody id="impact-rate"></tbody></table>
+    <p>These rates use the time each pilot spent flying in that range.
+    Promotion uses the total number of short-warning crashes.</p>
+  </section>
+</div>
+__OTHER____END__<footer>Safe routes is the deterministic planner. Short-warning impacts give the ship at most eight ticks to react.
 Recordings cover all qualification flights that survived 15,360 ticks.</footer>
 </main>
 <script>
@@ -156,6 +171,17 @@ $("switch").textContent = "Horizon projected visible tracks up to 42 ticks ahead
 for (const [seed, oldTicks, newTicks] of data.targeted) {
   row("history", [String(seed), fmt(oldTicks), fmt(newTicks), signed(newTicks - oldTicks)]);
 }
+const ratePer = ([hits, ticks]) => ticks ? (hits * 100000 / ticks).toFixed(2) : "—";
+function impacts(label, a, b) {
+  row("impact-count", [label, fmt(a[0]), fmt(b[0]), signed(b[0] - a[0])]);
+  row("impact-rate", [label, ratePer(a), ratePer(b)]);
+}
+data.stages.forEach((stop, i) => {
+  const start = (data.stages[i-1] || 0) + 1;
+  impacts(fmt(start) + "–" + fmt(stop), data.windows.incumbent[i], data.windows.hybrid[i]);
+});
+const totals = rows => rows.reduce(([c, t], [n, elapsed]) => [c+n, t+elapsed], [0, 0]);
+impacts("All ticks", totals(data.windows.incumbent), totals(data.windows.hybrid));
 for (const name of ["veil", "pincer"]) {
   const attack = data.attacks[name].pilots;
   row("warnings", [name === "veil" ? "Veil" : "Pincer", fmt(attack.incumbent.late), fmt(attack.hybrid.late)]);

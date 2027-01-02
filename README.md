@@ -89,6 +89,12 @@ where threats can emerge and hands control back to Hybrid when its
 forecasts show little variation across nearby lanes. Both pilots fly a
 new set of 25,000 paired layouts with the same six survival milestones.
 
+[Horizon Endurance](docs/DODGE_LAB.md#horizon-endurance) follows visible
+asteroid tracks up to 42 ticks ahead. It uses a specialist forecast near
+the fog when the ordinary model predicts elevated risk. Five historical
+collisions guide development. A separate 50,000-layout comparison against
+Hybrid determines whether the challenger earns a local promotion.
+
 ## Try a small example
 
 Start with [`examples/evaluate_no_render.py`](examples/evaluate_no_render.py).

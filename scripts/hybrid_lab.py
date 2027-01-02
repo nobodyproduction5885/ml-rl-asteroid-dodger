@@ -270,11 +270,12 @@ def verify_path(seed, path, result):
 def register(run, champion, training, choice):
     report = json.loads((run / "qualification.json").read_bytes())
     result = report["comparison"]
+    if not result.get("promoted"):
+        raise ValueError("Unqualified hybrid")
     horizon = report["settings"].get("campaign") == "horizon"
     size = 50000 if horizon else SIZE
     if (
-        not result["promoted"]
-        or not all(result["gates"].values())
+        not all(result["gates"].values())
         or result["n"] != size
         or report["reproduced"]["qualification"] != size
         or report["validation"]["strategy"] != choice

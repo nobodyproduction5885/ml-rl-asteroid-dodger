@@ -1152,3 +1152,185 @@ with a paired 95% bootstrap interval.
 These exploratory comparisons suggest a cost to applying the retrained
 forecast on ordinary flights. The intervals have no adjustment for
 multiple comparisons. The control pilots were never eligible for promotion.
+
+## Horizon Endurance
+
+Horizon starts from the **promoted Hybrid**. Relay remains an experimental
+comparison. The campaign repeats the Veil and Pincer searches and trains
+the specialist on the same mix of 512 ordinary and 256 Veil sequences.
+Use the CUDA environment, compiler and private Hybrid bundle described
+above.
+
+```sh
+python -I -B -u scripts/relay_lab.py --horizon --champion HYBRID_RUN/endurance-champion --output PRIVATE_PARENT
+python -I -B -S scripts/reviews/endurance.py --run HORIZON_RUN
+```
+
+Use the printed directory for `HORIZON_RUN`. To recover an interrupted
+campaign, add `--resume HORIZON_RUN` to the original command and use the
+same source, device and settings. The offline reader writes
+`Horizon-Endurance.html`. It recounts paired short warnings, checks
+attack totals and compares the five historical flights with the records
+frozen at validation. A successful promotion writes a separate schema 5
+bundle with both forecasts and the original selector and risk models.
+
+### How Horizon chooses an escape
+
+A rock first seen at height zero can remain in the collision zone
+through tick 42 at the minimum speed of seven pixels per tick. Horizon
+projects current tracks through that last possible crossing, including
+reflections. It retains observed tracks when they enter the mask. It
+has no access to unobserved spawns or future sensor readings. The
+baseline continues to use its original 26-tick window.
+
+The planner finds the furthest reachable tick and eliminates goals
+that cannot survive that far. It scores nearby destinations using
+predicted risk, distance moved, wall proximity and free space. It
+checks the space around arrival both over the whole window and in
+three consecutive parts. This distinguishes a brief crossing from
+a lane repeatedly blocked by visible hazards.
+
+Both recurrent models update on each tick. The ordinary forecast
+guides the ship unless its center lies inside the horizontal span of
+the fog or within 30 pixels of either edge and ordinary risk in that
+lane reaches the threshold. Then the fog specialist guides the same
+planner. In the strategy string `H...@threshold/H...`, each six-number
+profile sets the goal depth, risk weight, clearance limit, half-window,
+wall weight and weight for the three clearance measurements. The
+threshold is in basis points. For Horizon, the stored `incumbent_steps`
+counts uses of the ordinary forecast. The Hybrid control flies its own
+route throughout.
+
+### Selection and evaluation
+
+The five persistent failures were used to search for candidate settings.
+Ten profiles went forward to validation. Selection prefers profiles with
+no additional short warnings on ordinary layouts, then preservation of
+the 7,680-tick count, then no additional Veil short warnings. If a
+filter would leave no candidates, selection falls back to the last
+nonempty set. Within the chosen set, the score is the ordinary mean
+relative to Hybrid plus one tenth of the corresponding Veil ratio.
+
+| Panel | First seed | Layouts | Tick cap |
+| --- | ---: | ---: | ---: |
+| Ordinary validation | 1800001 | 3,072 | 30,720 |
+| Veil validation | 1808001 | 1,024 | 2,048 |
+| Veil stress | 1804001 | 1,024 | 2,048 |
+| Pincer stress | 1806001 | 1,024 | 2,048 |
+| Independent qualification | 1900001 | 50,000 | 30,720 |
+
+Only the final ordinary panel determines promotion. The runner requires
+a positive lower bound on the paired 95% bootstrap interval, greater
+than 5% mean improvement, no milestone losses and no increase in
+short-warning collisions. A collision on the milestone tick misses that
+milestone. Historical layouts, attack panels and other diagnostics
+cannot offset a failed requirement. The default qualification block
+through 1950000 is now used. Reserve a disjoint block with `--seed`
+before evaluating a future challenger.
+
+### Frozen choice
+
+Validation selected `H16,52,12,11,100,28@2700/H16,63,12,11,100,28`.
+The candidate used the specialist at 27% predicted lane risk near fog.
+On ordinary validation it raised mean survival from 1,843.70 to
+1,979.84 ticks, with 54 versus 53 survivors at 7,680 ticks. Short
+warnings rose from 1,650 to 1,715. All ten candidates had more ordinary
+short warnings, so the fallback ranking applied. On Veil validation,
+mean survival rose from 756.55 to 775.31 ticks and short warnings
+fell from 684 to 670.
+
+The qualification used the [frozen campaign source](https://github.com/nobodyproduction5885/ml-rl-asteroid-dodger/commit/d879be9c8cd348d427a35efbd891e4e8083ccf67).
+A subsequent change makes the registry reject incomplete unsuccessful
+reports before reading their settings. It leaves scoring, model weights
+and promotion criteria unchanged. Use the frozen source to reproduce
+the original run fingerprint.
+
+### Independent Horizon results
+
+**Hybrid retained.** Horizon averaged 57.51 more ticks (+3.03%).
+The paired 95% bootstrap interval from 10,000 resamples was +37.01
+to +77.78 ticks. Mean survival improved and every milestone count
+held or increased. The gain fell short of 5% and Horizon had 1,455
+more short-warning impacts. Both failures block promotion.
+
+| Measure on seeds 1900001 through 1950000 | Safe routes | Hybrid | Horizon |
+| --- | ---: | ---: | ---: |
+| Mean ticks | 1,554.26 | 1,900.82 | 1,958.32 |
+| Survived 960 | 26,981 | 30,296 | 30,827 |
+| Survived 1,920 | 14,483 | 18,202 | 18,744 |
+| Survived 3,840 | 4,262 | 6,629 | 7,018 |
+| Survived 7,680 | 344 | 822 | 931 |
+| Survived 15,360 | 2 | 15 | 17 |
+| Survived 30,720 | 0 | 0 | 0 |
+| Short-warning collisions | 31,343 | 26,944 | 28,399 |
+
+Horizon lasted longer on 18,806 layouts and less on 18,094, with 13,100
+ties. The fog specialist guided 14.15% of its decisions. Horizon reached
+tick 22,400 on seed 1914618. The longest Hybrid flight reached 20,918.
+All three pilots eventually crashed on every layout. The 7,680-tick
+count increased by 109 (13.26%). The 15,360-tick counts are small.
+
+### Short-warning analysis
+
+Hybrid alone had a short-warning impact on 8,429 pairs and Horizon
+alone on 9,884. The two-sided exact paired test for this secondary
+outcome gives p = 5.92e-27. The increase was 2.91 percentage points
+of layouts, or 5.40% relative to Hybrid. A short warning means one
+through eight ticks from first sighting to impact.
+
+| Impact tick | Hybrid | Horizon | Difference | Hybrid per 100,000 ticks | Horizon per 100,000 ticks |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1 to 960 | 10,737 | 10,925 | +188 | 28.32 | 28.57 |
+| 961 to 1,920 | 6,471 | 6,879 | +408 | 28.40 | 29.37 |
+| 1,921 to 3,840 | 6,245 | 6,614 | +369 | 28.51 | 28.95 |
+| 3,841 to 7,680 | 3,037 | 3,473 | +436 | 27.99 | 29.64 |
+| 7,681 to 15,360 | 446 | 499 | +53 | 28.58 | 30.02 |
+| 15,361 to 30,720 | 8 | 9 | +1 | 37.38 | 22.79 |
+| All ticks | 26,944 | 28,399 | +1,455 | 28.35 | 29.00 |
+
+The rates divide impacts by each pilot's time in the range, including
+the collision tick. They help describe the effect of flying longer.
+The surviving layouts differ across pilots, especially in the last
+range. Use the paired layout comparison for the promotion decision.
+
+### Historical failures and attacks
+
+| Historical seed | Hybrid ticks | Horizon ticks | Later by |
+| --- | ---: | ---: | ---: |
+| 821008 | 2,360 | 2,650 | 290 |
+| 821009 | 1,550 | 2,587 | 1,037 |
+| 821010 | 200 | 4,185 | 3,985 |
+| 821011 | 1,370 | 1,665 | 295 |
+| 821012 | 2,093 | 4,131 | 2,038 |
+
+Each flight started at tick zero and eventually crashed. The Python
+CPU pilot reproduced the batched CUDA and Rust paths exactly on all
+five. These cases helped develop the planner and cannot establish
+generalization to other layouts.
+
+| Independent attack | Hybrid mean | Horizon mean | Paired 95% interval for change | Hybrid short warnings | Horizon short warnings |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Veil | 746.03 | 779.97 | -11.97 to +79.80 | 694 | 694 |
+| Pincer | 947.15 | 936.21 | -64.69 to +43.14 | 571 | 555 |
+
+Neither attack panel establishes an improvement in mean survival.
+Exploratory controls on separate ordinary, Veil and Pincer panels
+used 1,024 pairs each starting at 1810001, 1812001 and 1814001.
+The table gives Horizon minus each control in mean ticks. Fixed
+forecast controls use one set of weights and cost settings for
+the entire flight. The short planner keeps the conditional forecast
+and truncates the track projection to 26 ticks.
+
+| Panel | Ordinary forecast only | Fog forecast only | 26-tick projection |
+| --- | ---: | ---: | ---: |
+| Ordinary | -36.60 | +78.53 | -42.95 |
+| Veil | +1.85 | -83.81 | -3.62 |
+| Pincer | -42.57 | -9.26 | -4.08 |
+
+For Veil, always using the specialist beat the conditional pilot by
+83.81 ticks (paired 95% interval +46.12 to +122.47). For Pincer, always
+using the ordinary forecast gained 42.57 ticks (+13.19 to +72.53).
+All three intervals for the effect of extending the projection included
+zero. These exploratory comparisons have no multiplicity adjustment.
+The overall qualification measures the complete pilot and does not
+isolate the effect of the longer horizon.

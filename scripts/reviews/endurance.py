@@ -68,6 +68,22 @@ def batches(run, first, n, block):
         yield from cases
 
 
+def warning_windows(cases, counts):
+    """Group impacts by their last tick. Include the impact tick as exposure."""
+    counts.update({p: [[0, 0] for _ in STAGES] for p in PILOTS[1:]})
+    for case in cases:
+        for key, result in zip(PILOTS[1:], case["results"][1:], strict=True):
+            end = result["ticks"]
+            start = 0
+            for stop, bucket in zip(STAGES, counts[key], strict=True):
+                bucket[1] += min(stop, end) - start
+                if end <= stop:
+                    bucket[0] += int(0 < result["warning"] <= 8)
+                    break
+                start = stop
+        yield case
+
+
 def audit_scores(cases, report):
     """Recount ordinary outcomes without requiring a model or a GPU."""
     score = report["comparison"]
@@ -264,7 +280,11 @@ def load(run):
     if sha256(long_path.read_bytes()).hexdigest() != report["long_flights_sha256"]:
         raise ValueError("Changed long-flight record")
     flights = read_record(long_path)
-    expected, curves = audit_scores(batches(run, first, n, block), report)
+    cases = batches(run, first, n, block)
+    if horizon:
+        counts = {}
+        cases = warning_windows(cases, counts)
+    expected, curves = audit_scores(cases, report)
     for f in flights:
         if expected.pop((f["seed"], f["pilot"]), None) != (
             f["ticks"],
@@ -286,6 +306,7 @@ def load(run):
     }
     if horizon:
         data["targeted"] = targeted(report, frozen)
+        data["windows"] = counts
     elif settings.get("campaign") == "relay":
         data["relay"] = True
     return data

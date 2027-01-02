@@ -166,6 +166,32 @@ class ReviewTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "training or validation"):
             review.load(self.root)
 
+    def test_warning_windows_account_for_every_tick_once(self):
+        rows = [
+            {
+                "results": [
+                    {},
+                    {"ticks": 960, "warning": 8},
+                    {"ticks": 961, "warning": 9},
+                ]
+            },
+            {
+                "results": [
+                    {},
+                    {"ticks": 30720, "warning": 0},
+                    {"ticks": 30720, "warning": 1},
+                ]
+            },
+        ]
+        counts = {}
+        self.assertEqual(list(review.warning_windows(rows, counts)), rows)
+        self.assertEqual(counts["incumbent"][0], [1, 1920])
+        self.assertEqual(counts["hybrid"][1], [0, 961])
+        self.assertEqual(counts["hybrid"][-1], [1, 15360])
+        for name, ticks in (("incumbent", 960), ("hybrid", 961)):
+            self.assertEqual(sum(c for c, t in counts[name]), 1)
+            self.assertEqual(sum(t for c, t in counts[name]), 30720 + ticks)
+
     def test_record_edits_and_layout_substitution_are_detected(self):
         path = self.root / "batch-100009.json"
         path.write_text(path.read_text().replace("ticks", "steps"))
