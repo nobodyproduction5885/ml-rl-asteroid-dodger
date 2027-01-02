@@ -74,6 +74,8 @@ def weight(profile, lane, masks, risk, disagreement):
 
 
 def action(policy, lane, observation):
+    if callable(policy):
+        return policy(lane, observation), 0.0
     masks, risk, disagreement = observation[:3]
     if policy == "safe":
         return memory.route(lane, masks), 0.0

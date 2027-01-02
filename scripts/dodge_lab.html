@@ -88,9 +88,11 @@ const $ = id => document.getElementById(id);
 const data = JSON.parse($("data").textContent);
 const {scores, ranking, arena, holdout, tuning, cases} = data;
 const memory = data.schema === 8;
-const adaptive = data.schema === 9;
+const escapeLab = data.schema === 10;
+const adaptive = data.schema === 9 || escapeLab;
 const motion = data.schema === 7 || memory || adaptive;
-const motionNames = adaptive ? {baseline:"Safe routes",straight:"Straight forecast",fixed:"Full risk",selected:"Adaptive risk"} :
+const motionNames = escapeLab ? {baseline:"Safe routes",straight:"Straight forecast",fixed:"Full risk",adaptive:"Adaptive risk",emergency:"Emergency",selected:"Learned selector"} :
+  adaptive ? {baseline:"Safe routes",straight:"Straight forecast",fixed:"Full risk",selected:"Adaptive risk"} :
   memory ? {baseline:"Straight forecast",frozen:"Frozen network",tracked:"Tracked forecast",route:"Safe routes",reset:"Reset GRU",selected:"Memory GRU"} : {baseline:"Straight forecast",frozen:"Frozen network",selected:"Motion network"};
 const deep = data.schema === 6;
 const replay = data.schema === 5 || deep;
@@ -101,7 +103,28 @@ const span = a => a[0] + "–" + a[a.length-1];
 $("seeds").textContent = "Test seeds " + span(holdout);
 if (motion) {
   $("headline").textContent = "How long can the pilots survive?";
-  if (adaptive) {
+  if (escapeLab) {
+    $("headline").textContent = "When should the planner switch strategies?";
+    const hw = data.training[data.choice].compute;
+    $("policy").textContent = data.sample_count + " decisions from " + data.source_cases +
+      " historical flights. Trained on " + (hw.name || hw.device) +
+      ". The selector may only choose moves with the longest known safe continuation. Flights run up to 15,360 ticks.";
+    $("campaign").hidden = false;
+    $("campaign").querySelector("summary").textContent = "Validation at 1,920 ticks";
+    const head = $("models").parentElement.tHead.rows[0];
+    head.replaceChildren();
+    for (const title of ["Pilot","Cleared","Saved","Lost","Mean ticks","Selected"]) {
+      const th=document.createElement("th");
+      th.textContent=title;
+      head.append(th);
+    }
+    for (const [key,v] of Object.entries(data.validation)) {
+      row("models",[motionNames[key] || key,v.clears+"/"+v.episodes,v.saved,v.lost,v.ticks,key===data.choice?"Yes":""]);
+    }
+    $("selection").textContent = "Paired change from Safe routes on fresh layouts averaged " +
+      data.paired.mean.toFixed(1) + " ticks. The 95% bootstrap interval spans " +
+      data.paired.interval.map(v=>v.toFixed(1)).join(" to ") + " ticks. No automatic promotion.";
+  } else if (adaptive) {
     $("headline").textContent = "Can learned risk extend survival?";
     const tune = data.tuning, profile = tune.profiles[tune.choice];
     $("policy").textContent = "Each pilot flies until impact or 7,680 ticks. The adaptive pilot reduces the weight of learned risk when the models disagree or escape options narrow. Selected gain " + profile.gain + ", maximum cost difference " + profile.cap + ".";
@@ -295,7 +318,11 @@ function listCases() {
   picker.replaceChildren();
   cases.forEach((c,i) => {
     const tag = delta(c)<0 ? "regression" : c.results[key].collision ? "hit" : "clear";
-    picker.add(new Option(c.level+" · "+c.seed+" · "+tag, i));
+    const d = escapeLab && c.diagnosis[key];
+    const detail = d ? " · warning " + d.warning + " ticks · " +
+      (d.rescue_lead === null ? "no path through impact" : "last possible escape " + d.rescue_lead + " ticks before impact") +
+      (d.wall ? " · near wall" : "") : "";
+    picker.add(new Option(c.level+" · "+c.seed+" · "+tag+detail, i));
   });
   picker.value=keep;
   loadPair();

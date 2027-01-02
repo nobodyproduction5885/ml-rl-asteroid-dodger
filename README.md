@@ -58,6 +58,13 @@ replays the planner's final decisions from two memory experiments.
 It tunes how much to trust their predictions and compares four
 pilots on new flights lasting up to 7,680 ticks.
 
+[GPU training and emergency decisions](docs/DODGE_LAB.md#gpu-training-and-emergency-decisions)
+uses longer failure replays to train a strategy selector and compares
+six pilots through 15,360 ticks. Use `--device cuda` in the memory
+or escape lab to require NVIDIA training. Run
+`python -I -B scripts/benchmark_training.py` to time both devices
+and verify that repeated training reproduces the weights.
+
 ## Try a small example
 
 Start with [`examples/evaluate_no_render.py`](examples/evaluate_no_render.py).

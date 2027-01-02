@@ -568,3 +568,90 @@ survival from finishing the entire challenge.
 To keep long replays small, the report stores ship positions, initial
 rock velocities and respawn events. Its viewer reconstructs reflected
 paths locally. The source champions remain unchanged.
+
+## GPU training and emergency decisions
+
+The memory and escape labs accept `--device auto` (default), `cpu` or
+`cuda`. For an NVIDIA run use a CUDA-enabled PyTorch environment and
+request CUDA explicitly. A CPU-only installation then fails before
+training. Auto uses CUDA when available and reports the chosen device.
+Each training measurement checks for finite, changed parameters on
+that device. CUDA timings include synchronization and report peak
+allocated tensor bytes. They exclude data collection and gameplay.
+Tiny networks can spend more time launching kernels than computing.
+
+Run `python -I -B scripts/benchmark_training.py` to verify a CUDA
+environment before a longer campaign. The benchmark collects 48
+headless training flights once. With the same initialization and
+inputs, it runs GPU, CPU, CPU and GPU in that order, three epochs
+each. JSON output reports every epoch and the median of the four
+warm measurements per device. It requires exact repeatability within
+each device and measures the largest parameter difference across them.
+The test times the recurrent optimizer workload separately from
+startup, simulation and inference. Compare timings under similar load.
+
+The headless simulator, observation tracker, deterministic benchmarks
+and online decisions run on CPU. Checkpoints are portable CPU tensors.
+Keep the training environment and device fixed for reproduction.
+Deterministic algorithms do not guarantee identical floating-point
+results across different hardware or software versions.
+
+Use a trusted schema 9 adaptive run with its two verified GRU files.
+The following command runs automated checks, replay, training,
+validation, new paired flights and offline report generation.
+
+```sh
+python -I -B scripts/escape_lab.py --source ../dodge-reviews/dodge-A --device cuda
+```
+
+Use `--output` for an external parent directory. To resume, repeat
+the command with `--resume` pointing to the printed run directory.
+Keep inputs, code, device, mode and seed unchanged. Cache digests
+detect accidental damage. Use only trusted local run directories.
+
+| Mode | Initializations | Validation layouts | New paired layouts |
+| --- | ---: | ---: | ---: |
+| smoke | 3 | 12 | 12 |
+| development | 5 | 100 | 100 |
+| comparison | 5 | 100 | 500 |
+| qualification | 5 | 100 | 2,000 |
+
+Select with `--mode`. Validation begins at `--seed` (default 820001).
+Test seeds start 1,000 later. Reserve a fresh block of 3,000 seeds
+per experiment. Repeating a block is a reproduction run.
+
+### What the selector learns
+
+1. Rebuild every recorded Safe routes trajectory. Compare the original
+   positions and impact time. Fork Safe routes, adaptive risk and the
+   emergency controller at 8, 16, 32, 48, 96, 192 and 384 ticks from
+   the end when available, plus the whole flight. Each replay cache
+   records all three survival lengths in that order, excluding an
+   impact tick. Follow-up ends at most 96 ticks beyond the recorded
+   flight, capped at 7,680.
+2. Sample disagreements every three ticks during the final 96 decisions.
+   Train a small network to predict each alternative's gain over Safe
+   routes as a fraction of 96 ticks. Each training branch follows one
+   expert for up to 96 ticks. At evaluation the selector can reconsider
+   every tick. An estimated gain must exceed 0.05 to switch.
+3. For each first action count the safe steps reachable through the
+   known 26-tick forecast. Prefer longer paths. The emergency pilot
+   breaks ties by the sum of reachable lane counts over eight ticks,
+   then by the planner's choice. The selector refuses actions that
+   shorten known survival even if the forecast has no complete path.
+4. Choose among independent neural starts by validation clears at
+   1,920 ticks, then average ticks. Freeze before the fresh comparison.
+   Retain the original planner and every candidate. The bootstrap
+   resamples whole layouts 2,000 times for the mean paired difference
+   at 15,360 ticks. A smoke run only checks the workflow.
+
+### How to read a crash
+
+The replay picker shows the shortest first-sighting warning among
+colliding rocks and flags impacts within two lanes of a wall. A
+separate backward search uses actual post-step rock positions to
+find the latest point when a different path could survive through
+the impact tick. A missing path means even complete hindsight could
+not avoid an impact by that time from the original start. A path
+does not prove the pilot had enough information to follow it.
+Neither the search nor the hidden positions enter the policy input.

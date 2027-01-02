@@ -15,6 +15,7 @@ from torch import nn
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from scripts import motion_lab as motion  # noqa: E402
+from src.asteroid_game import training_device as hardware  # noqa: E402
 
 lab, deep = motion.lab, motion.deep
 LANES = deep.LAST + 1
@@ -179,17 +180,19 @@ def collect(start, count):
 def train(model, rows, optimizer):
     """Backpropagate in consecutive windows, carrying state only within a flight."""
     model.train()
+    device = next(model.parameters()).device
     for begin in range(0, len(rows), 8):
         stop = begin + 8
         group = rows[begin:stop]
-        lengths = torch.tensor([len(x) for x, _ in group])
+        lengths = torch.tensor([len(x) for x, _ in group], device=device)
         x, y = [
-            nn.utils.rnn.pad_sequence(batch, batch_first=True) for batch in zip(*group)
+            nn.utils.rnn.pad_sequence(batch, batch_first=True).to(device)
+            for batch in zip(*group)
         ]
         state = None
         for offset in range(0, x.size(1), 48):
             end = min(offset + 48, x.size(1))
-            valid = torch.arange(offset, end)[None, :] < lengths[:, None]
+            valid = torch.arange(offset, end, device=device)[None, :] < lengths[:, None]
             logits, state = model(x[:, offset:end], state)
             loss = nn.functional.binary_cross_entropy_with_logits(
                 logits[valid], y[:, offset:end][valid]
@@ -214,20 +217,24 @@ def restore(path, checkpoint):
     return model.eval()
 
 
-def fit(run, start):
+def fit(run, start, device=torch.device("cpu")):
     with torch.random.fork_rng(devices=[]):
         torch.manual_seed(start)
-        model = Memory()
+        model = Memory().to(device)
     optimizer = torch.optim.Adam(model.parameters(), lr=0.008)
     training = collect(start, 48)
     print("Training frames", sum(len(x) for x, _ in training), flush=True)
     records = []
     for epoch in range(1, 7):
+        if epoch % 2:
+            meter = hardware.TrainingMeter(model, device)
         train(model, training, optimizer)
         if epoch % 2:
             continue
+        compute = meter.finish(model)
+        print("Two training epochs", compute, flush=True)
         path = run / f"memory-{epoch}.pth"
-        torch.save(model.state_dict(), path)
+        torch.save({k: v.cpu() for k, v in model.state_dict().items()}, path)
         cp = deep.replay.snapshot(path)
         pilot = Controller(restore(path, cp))
         summary = lab.summary(
@@ -236,7 +243,9 @@ def fit(run, start):
                 for s in range(start + 100, start + 112)
             ]
         )
-        records.append(dict(epoch=epoch, checkpoint=cp, validation=summary))
+        records.append(
+            dict(epoch=epoch, checkpoint=cp, validation=summary, compute=compute)
+        )
         print(path.name, summary, flush=True)
     return records
 
@@ -260,7 +269,9 @@ def calibration(model, rows):
     )
 
 
-def advance(source, parent, start=610001):
+def advance(source, parent, start=610001, device="auto"):
+    target = hardware.select_device(device)
+    print("Memory training", hardware.describe(target), flush=True)
     path, digest, next_seed = deep.replay.load_source(source)
     if not max(610001, next_seed) <= start <= 2**31:
         raise ValueError("Use a fresh seed block after the source run")
@@ -270,7 +281,7 @@ def advance(source, parent, start=610001):
     shutil.copyfile(path, original)
     frozen = dict(file=original.name, sha256=digest, kind="deadline")
     champion = deep.restore(original, frozen)
-    rounds = fit(run, start)
+    rounds = fit(run, start, target)
     best = max(
         rounds, key=lambda r: (r["validation"]["clears"], r["validation"]["ticks"])
     )
@@ -326,6 +337,7 @@ def main():
     parser.add_argument("--source", type=Path, required=True)
     parser.add_argument("--output", type=Path, default=ROOT.parent / "dodge-reviews")
     parser.add_argument("--seed", type=int, default=610001)
+    parser.add_argument("--device", choices=hardware.DEVICES, default="auto")
     args = parser.parse_args()
     torch.set_num_threads(1)
     subprocess.run(
@@ -333,7 +345,7 @@ def main():
         cwd=ROOT,
         check=True,
     )
-    print(advance(args.source, args.output, args.seed) / "review.html")
+    print(advance(args.source, args.output, args.seed, args.device) / "review.html")
 
 
 if __name__ == "__main__":
