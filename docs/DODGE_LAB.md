@@ -818,3 +818,27 @@ checkpoint, batch records, frozen settings, generator histories and
 Promotion adds a separate `endurance-champion` directory. Load that
 directory with `scripts.endurance_champion.load` for Python flights.
 The previous bundle and game defaults are preserved.
+
+### First predictive comparison
+
+The original seed 950001 run used revision `035f819b`. Use that revision
+to resume its private records. The code fingerprint includes the runner.
+Seeds 960001 through 970000 are now a used test cohort.
+
+| Measure | Safe routes | Incumbent selector | Predictive escape |
+| --- | ---: | ---: | ---: |
+| Mean ticks | 1,542.53 | 1,677.12 | 1,870.46 |
+| Survived 960 | 5,317 | 5,633 | 5,936 |
+| Survived 1,920 | 2,875 | 3,212 | 3,580 |
+| Survived 3,840 | 848 | 1,007 | 1,306 |
+| Survived 7,680 | 79 | 97 | 149 |
+| Survived 15,360 | 1 | 1 | 3 |
+| Short-warning collisions | 6,264 | 5,675 | 5,897 |
+
+The 95% paired interval for the mean gain over the selector was 151.39
+to 234.71 ticks. The challenger survived longer on 4,063 layouts, less
+on 3,427 and tied on 2,510. It escaped all five targeted impacts but
+crashed later on those flights and earlier on the other three historical
+cases. It also averaged 455 ticks against Veil compared with 503 for the
+selector. The selector retained the title because short-warning collisions
+increased by 222. These results describe a simulator experiment.

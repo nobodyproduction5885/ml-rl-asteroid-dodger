@@ -2,22 +2,20 @@
 
 import argparse
 import json
-from hashlib import sha256
-from pathlib import Path
 import shutil
 import subprocess
 import sys
 import tempfile
+from hashlib import sha256
+from pathlib import Path
 
 import torch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from scripts import (
-    blackout,
-    endurance_attacks as attacks,
-    endurance_champion as registry,
-)  # noqa: E402
+from scripts import blackout
+from scripts import endurance_attacks as attacks
+from scripts import endurance_champion as registry
 
 q, e = registry.q, registry.e
 LIMIT = e.STAGES[-1]
@@ -94,17 +92,17 @@ def run_campaign(champion, previous, output, start=950001, resume=None):
     settings = same(
         run,
         "settings",
-        dict(
-            start=start,
-            count=SIZE,
-            version=fingerprint["inputs_sha256"],
-            python=fingerprint["python"],
-            numpy=q.np.__version__,
-            rust=subprocess.check_output(["rustc", "--version"], text=True).strip(),
-            device=e.hardware.describe(device),
-            source=q.digest(champion / "champion.json"),
-            previous=q.digest(previous / "results.json"),
-        ),
+        {
+            "start": start,
+            "count": SIZE,
+            "version": fingerprint["inputs_sha256"],
+            "python": fingerprint["python"],
+            "numpy": q.np.__version__,
+            "rust": subprocess.check_output(["rustc", "--version"], text=True).strip(),
+            "device": e.hardware.describe(device),
+            "source": q.digest(champion / "champion.json"),
+            "previous": q.digest(previous / "results.json"),
+        },
     )
     engine = q.compile_engine(run)
 
@@ -138,7 +136,11 @@ def run_campaign(champion, previous, output, start=950001, resume=None):
     generators = {}
     for i, family in enumerate(attacks.FAMILIES):
         generators[family] = e.cache(
-            run, family, lambda: attacks.train(family, start + 100 * i, simulate)
+            run,
+            family,
+            lambda name=family, seed=start + 100 * i: attacks.train(
+                name, seed, simulate
+            ),
         )
 
     # Reproduce the champion's crash outcomes from tick zero. The prior
@@ -176,14 +178,14 @@ def run_campaign(champion, previous, output, start=950001, resume=None):
             seeds = list(range(first + off, first + min(off + q.BATCH, size)))
             key = f"{tag}-{seeds[0]}"
 
-            def generate():
+            def generate(seeds=seeds):
                 out, paths = play(seeds, strategies, factory, limit)
                 return [
-                    dict(
-                        seed=s,
-                        results=out[s],
-                        paths=[sha256(p).hexdigest() for p in paths[s]],
-                    )
+                    {
+                        "seed": s,
+                        "results": out[s],
+                        "paths": [sha256(p).hexdigest() for p in paths[s]],
+                    }
                     for s in seeds
                 ]
 
@@ -212,12 +214,12 @@ def run_campaign(champion, previous, output, start=950001, resume=None):
         frozen = same(
             run,
             "frozen",
-            dict(
-                training=training["checkpoint"],
-                settings=settings,
-                validation=ranking,
-                strategy=choice,
-            ),
+            {
+                "training": training["checkpoint"],
+                "settings": settings,
+                "validation": ranking,
+                "strategy": choice,
+            },
         )
         print("Frozen", choice, ranking, flush=True)
         return frozen
@@ -227,12 +229,12 @@ def run_campaign(champion, previous, output, start=950001, resume=None):
     challenge = {}
     for i, (family, generator) in enumerate(generators.items()):
 
-        def factory(seed):
-            return attacks.Attack(seed, family, generator["params"])
+        def factory(seed, name=family, params=generator["params"]):
+            return attacks.Attack(seed, name, params)
 
         heldout = start + 2000 + 256 * i
 
-        def stress(draw):
+        def stress(draw, heldout=heldout):
             rows = [
                 c["results"]
                 for c in evaluate(heldout, 128, [chosen], draw, attacks.LIMIT)
@@ -246,16 +248,16 @@ def run_campaign(champion, previous, output, start=950001, resume=None):
             heldout,
             128,
             [chosen],
-            lambda s: attacks.Attack(s, family, [0.5] * 5),
+            lambda s, name=family: attacks.Attack(s, name, [0.5] * 5),
             attacks.LIMIT,
             tag="initial",
         )
-        challenge[family] = dict(
-            first=heldout,
-            layouts=128,
-            initial=q.summary([c["results"] for c in initial], 1),
-            trained=stress(factory),
-        )
+        challenge[family] = {
+            "first": heldout,
+            "layouts": 128,
+            "initial": q.summary([c["results"] for c in initial], 1),
+            "trained": stress(factory),
+        }
     print("Adversarial results", challenge, flush=True)
     calibration = e.cache(
         run,
@@ -266,11 +268,11 @@ def run_campaign(champion, previous, output, start=950001, resume=None):
 
     development = {}
     for s in historical:
-        development[s] = dict(
-            original=historical[s]["ticks"],
-            incumbent=old[s][1],
-            predictive=old[s][2 + STRATEGIES.index(chosen)],
-        )
+        development[s] = {
+            "original": historical[s]["ticks"],
+            "incumbent": old[s][1],
+            "predictive": old[s][2 + STRATEGIES.index(chosen)],
+        }
     # Every cohort is disjoint. Only the following comparison can promote.
     first = start + 10000
     cases = evaluate(first, SIZE, [chosen])
@@ -302,20 +304,20 @@ def run_campaign(champion, previous, output, start=950001, resume=None):
             raise ValueError("Winning path changed")
         trace = verify_clear(s, path)
         same(run, "first-clear", trace)
-        witness = dict(seed=s, ticks=len(path), sha256=case["paths"][2])
-    report = dict(
-        settings=settings,
-        training=training,
-        generators=generators,
-        validation=frozen["validation"],
-        strategy=chosen,
-        development=development,
-        challenges=challenge,
-        calibration=calibration,
-        comparison=results,
-        first_clear=witness,
-        reproduced=dict(validation=512, qualification=SIZE),
-    )
+        witness = {"seed": s, "ticks": len(path), "sha256": case["paths"][2]}
+    report = {
+        "settings": settings,
+        "training": training,
+        "generators": generators,
+        "validation": frozen["validation"],
+        "strategy": chosen,
+        "development": development,
+        "challenges": challenge,
+        "calibration": calibration,
+        "comparison": results,
+        "first_clear": witness,
+        "reproduced": {"validation": 512, "qualification": SIZE},
+    }
     dest = run / "qualification.json"
     data = (json.dumps(report, indent=2, allow_nan=False) + "\n").encode()
     if dest.exists() and dest.read_bytes() != data:
@@ -380,7 +382,7 @@ def verify_clear(seed, path):
         if env.player_x != lane * 5 or info["collision"] or done != (t == LIMIT):
             raise ValueError(f"Invalid survival at tick {t}")
         moves.append(action)
-    return dict(seed=seed, ticks=LIMIT, actions=moves)
+    return {"seed": seed, "ticks": LIMIT, "actions": moves}
 
 
 def export(run, champion, frozen):
@@ -393,15 +395,15 @@ def export(run, champion, frozen):
         for name in ("risk-1.pth", "risk-2.pth"):
             shutil.copyfile(champion / name, bundle / name)
         shutil.copyfile(run / "forecast.pth", bundle / "forecast.pth")
-        record = dict(
-            schema=2,
-            reference="safe",
-            risk=manifest["risk"],
-            strategy=frozen["strategy"],
-            forecast=frozen["training"],
-            previous=q.digest(champion / "champion.json"),
-            qualification_sha256=q.digest(run / "qualification.json"),
-        )
+        record = {
+            "schema": 2,
+            "reference": "safe",
+            "risk": manifest["risk"],
+            "strategy": frozen["strategy"],
+            "forecast": frozen["training"],
+            "previous": q.digest(champion / "champion.json"),
+            "qualification_sha256": q.digest(run / "qualification.json"),
+        }
         data = (json.dumps(record, indent=2) + "\n").encode()
         (bundle / "champion.json").write_bytes(data)
         registry.load(bundle)

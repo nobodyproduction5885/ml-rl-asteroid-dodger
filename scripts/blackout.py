@@ -63,13 +63,13 @@ def train(first, device, count=256, epochs=32):
             loss.backward()
             nn.utils.clip_grad_norm_(model.parameters(), 1.0)
             optimizer.step()
-    return model.eval(), dict(
-        first=first,
-        layouts=count,
-        epochs=epochs,
-        frames=count * x.size(1),
-        compute=meter.finish(model),
-    )
+    return model.eval(), {
+        "first": first,
+        "layouts": count,
+        "epochs": epochs,
+        "frames": count * x.size(1),
+        "compute": meter.finish(model),
+    }
 
 
 def sustained(x):
@@ -90,16 +90,19 @@ def assess(models, forecast, first, device, count=96):
 
     def score(mask):
         target = y[mask]
-        return dict(
-            observations=target.numel(),
-            frequency=target.mean().item(),
-            original=(baseline[mask] - target).square().mean().item(),
-            forecast=(new[mask] - target).square().mean().item(),
-        )
+        return {
+            "observations": target.numel(),
+            "frequency": target.mean().item(),
+            "original": (baseline[mask] - target).square().mean().item(),
+            "forecast": (new[mask] - target).square().mean().item(),
+        }
 
-    return dict(
-        first=first, layouts=count, all=score(slice(None)), blackout=score(sustained(x))
-    )
+    return {
+        "first": first,
+        "layouts": count,
+        "all": score(slice(None)),
+        "blackout": score(sustained(x)),
+    }
 
 
 def restore(path, checkpoint):

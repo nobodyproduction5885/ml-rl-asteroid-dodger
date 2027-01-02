@@ -60,18 +60,25 @@ def train(family, first, simulate):
             params = np.clip(
                 [rng.gauss(m, s) for m, s in zip(mean, spread)], 0, 1
             ).tolist()
-            rows = simulate(seeds, lambda seed: Attack(seed, family, params))
+            rows = simulate(seeds, lambda seed, p=params: Attack(seed, family, p))
             # Index 1 is the verified incumbent. Never train against a challenger.
             pilot = q.summary(rows, 1)
             bonus = 0 if family == "pincer" else LIMIT * pilot["late"] / (2 * TRIALS)
             population.append(
-                dict(params=params, objective=pilot["mean"] - bonus, champion=pilot)
+                {
+                    "params": params,
+                    "objective": pilot["mean"] - bonus,
+                    "champion": pilot,
+                }
             )
         population.sort(key=lambda p: p["objective"])
         elite = np.array([p["params"] for p in population[:3]])
         mean = 0.25 * mean + 0.75 * elite.mean(axis=0)
         spread = np.maximum(0.07, elite.std(axis=0))
-        history.append(dict(seeds=seeds, best=population[0], mean=mean.tolist()))
-    return dict(
-        family=family, population=POPULATION, generations=history, params=mean.tolist()
-    )
+        history.append({"seeds": seeds, "best": population[0], "mean": mean.tolist()})
+    return {
+        "family": family,
+        "population": POPULATION,
+        "generations": history,
+        "params": mean.tolist(),
+    }
