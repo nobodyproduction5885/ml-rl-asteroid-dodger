@@ -925,9 +925,11 @@ predecessor and default game settings stay unchanged.
 
 ### First hybrid comparison
 
-This table reports the initial scoring pass at `8f8fcd04`. The seed
-block 1200001 through 1325000 has been used. Reserve a new block for
-future selection and qualification. Validation froze the profile
+The hybrid passed all four checks and was promoted locally. Scoring
+used `8f8fcd04` and the resumed verification used `0f41989e` with the
+same simulator and model code. The seed block 1200001 through 1325000
+has been used. Reserve a new block for future selection and qualification.
+Validation froze the profile
 `16,20,10,10,45,2000@1600` before the first independent layout.
 The incumbent handled 32.79% of hybrid decisions. Both strategies
 contributed on every ordinary test flight.
@@ -943,9 +945,14 @@ contributed on every ordinary test flight.
 | Survived 30,720 | 0 | 0 | 0 |
 | Short-warning collisions | 15,876 | 14,471 | 13,588 |
 
-The hybrid gained 195.47 mean ticks (+11.59%). Its longest flight ended
-on tick 23,414 at seed 1302349. The incidence of short-warning crashes
-declined by 3.532 percentage points. On 5,539 pairs only the incumbent
+The hybrid gained 195.47 mean ticks (+11.59%). The 95% paired bootstrap
+interval was +166.91 to +224.22 ticks. The hybrid lasted longer on 11,021
+layouts, less on 9,252 and the same on 4,727. Its longest flight ended
+on tick 23,414 at seed 1302349. All three pilots eventually crashed on
+every ordinary test layout.
+
+The incidence of short-warning crashes declined by 3.532 percentage
+points (6.10% relative). On 5,539 pairs only the incumbent
 had a short-warning crash. On 4,656 only the hybrid did. The two-sided
 exact paired test gives p = 2.32 × 10⁻¹⁸ for that secondary outcome.
 
@@ -962,11 +969,39 @@ comparison with switching disabled used separate seeds starting at
 of switching on mean survival included zero. The main comparison alone
 cannot separate the effect of the new training from strategy selection.
 
-These counts come from the scored batches. They do not certify that
-replay or local registration finished. The completed run records its
-paired bootstrap interval, promotion checks and replay counts in
-`qualification.json`. Keeping the original files allows a repeat with
-`--resume RUN` without selecting another profile.
+### Hybrid replay and known failures
+
+After reloading the checkpoints, all 1,536 validation layouts and 25,000
+qualification layouts reproduced in the batched CUDA and Rust evaluator.
+The original Python simulator confirmed all 238,408 ticks across the
+14 recorded long flights (11 hybrid and three selector). The exported
+bundle retained the previous selector and both risk networks unchanged.
+The offline review verified the manifest, four weight files and recorded
+trajectories.
+
+Reloading the exported hybrid in the same batched evaluator reproduced
+all 2,688 routes in the 14 batches containing long flights (896 layouts
+with three pilots). Running the hybrid one decision at a time on the CPU
+gave the same impact tick on all 11 long hybrid flights. Ten routes
+matched exactly. On seed 1302349 at tick 3,522, rounding a forecast cost
+put the CPU ship in lane 10 and the GPU ship in lane 11. They rejoined
+on the next tick. Feeding the original CUDA forecasts to the Python
+planner reproduced the entire route. Use the recorded paths for exact
+playback. This small comparison does not establish identical behavior
+across inference devices.
+
+The five historical cases used to develop predictive escape are separate
+from these test layouts. These flights start at tick zero. The hybrid
+outlasted three of the original impacts, tied one and crashed earlier on
+one. None of the five flights reached the time limit.
+
+| Historical seed | Incumbent ticks | Hybrid ticks | Difference |
+| --- | ---: | ---: | ---: |
+| 821008 | 1,480 | 2,360 | +880 |
+| 821009 | 378 | 1,550 | +1,172 |
+| 821010 | 200 | 200 | 0 |
+| 821011 | 744 | 1,370 | +626 |
+| 821012 | 3,953 | 2,093 | −1,860 |
 
 ### Offline flight review
 
