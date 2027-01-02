@@ -118,6 +118,66 @@ class Campaign(h.Campaign):
         return {"ordinary": a, "veil": b, "strategy": h.select(a, b, PROFILES)}
 
 
+# These profiles were developed before the independent panels, including
+# targeted replay on five previously identified failures. The specialist
+# can adjust both the forecast and the clearance cost under the mask.
+HORIZON_PROFILES = (
+    "H16,45,12,11,90,21@2200/H16,56,12,11,90,21",
+    "H16,52,12,11,100,28@2700/H16,63,12,11,100,28",
+    "H16,53,12,11,95,28@2400/H16,60,12,11,95,28",
+    "H17,39,12,10,85,6@2500/H17,41,12,10,85,6",
+    "H17,40,12,10,75,15@2600/H17,50,12,10,75,15",
+    "H17,41,12,10,80,18@2300/H17,52,12,10,80,18",
+    "H17,42,12,11,90,10@2400/H17,48,12,11,90,10",
+    "H17,46,12,10,100,18@2200/H17,53,12,10,100,18",
+    "H17,46,12,10,85,21@2500/H17,56,12,10,85,21",
+    "H17,49,12,10,110,15@2900/H17,60,12,10,110,15",
+)
+PERSISTENT = (821008, 821009, 821010, 821011, 821012)
+
+
+def select_horizon(clean, veil, profiles=HORIZON_PROFILES):
+    """Prefer preserving short warnings and the 7,680-tick milestone."""
+    baseline = clean["incumbent"]
+    pool = [p for p in profiles if clean[p]["late"] <= baseline["late"]]
+    long = [p for p in pool if clean[p]["clears"][3] >= baseline["clears"][3]]
+    balanced = [p for p in long if veil[p]["late"] <= veil["incumbent"]["late"]]
+
+    def merit(p):
+        return (
+            clean[p]["mean"] / baseline["mean"]
+            + 0.1 * veil[p]["mean"] / veil["incumbent"]["mean"]
+        )
+
+    return max(balanced or long or pool or profiles, key=merit)
+
+
+class HorizonCampaign(Campaign):
+    workers = 3
+
+    def validation(self, start, veil, verify=False):
+        profiles = HORIZON_PROFILES
+        ordinary = self.evaluate(start, 3072, profiles, verify=verify)
+        attacked = self.evaluate(start + 8000, 1024, profiles, veil, 2048, verify)
+        a, b = [
+            h.rank([c["results"] for c in cases], profiles)
+            for cases in (ordinary, attacked)
+        ]
+        # Reproduce the targeted cases before any ordinary qualification.
+        # These outcomes stay out of the paired bootstrap and promotion gates.
+        history, _ = self.play(PERSISTENT, profiles)
+        targets = {
+            name: [history[s][i]["ticks"] for s in PERSISTENT]
+            for i, name in enumerate((*h.CONTROLS, *profiles))
+        }
+        return {
+            "ordinary": a,
+            "veil": b,
+            "targeted": targets,
+            "strategy": select_horizon(a, b),
+        }
+
+
 def stress(session, start, profiles, attacks_by_name, verify=False):
     result = {}
     for i, (name, factory) in enumerate(attacks_by_name.items()):
@@ -134,7 +194,10 @@ def stress(session, start, profiles, attacks_by_name, verify=False):
     return result
 
 
-def run_campaign(champion, output, start=START, resume=None):
+def run_campaign(champion, output, start=START, resume=None, *, horizon=False):
+    if horizon and (start < 1800001 or start + h.OFFSET + 50000 > 2**31):
+        raise ValueError("Reserve a fresh 50,000-layout Horizon panel")
+    size = 50000 if horizon else h.SIZE
     torch.set_num_threads(1)
     device = e.hardware.select_device("cuda")
     inputs = load_incumbent(champion, start, device)
@@ -150,10 +213,10 @@ def run_campaign(champion, output, start=START, resume=None):
         run,
         "settings",
         {
-            "campaign": "relay",
+            "campaign": "horizon" if horizon else "relay",
             "champion": q.digest(champion / "champion.json"),
             "start": start,
-            "count": h.SIZE,
+            "count": size,
             "batch": h.BATCH,
             "device": e.hardware.describe(device),
             "python": fingerprint["python"],
@@ -194,7 +257,8 @@ def run_campaign(champion, output, start=START, resume=None):
         forecast = h.previous.blackout.restore(
             run / "emergence.pth", training["checkpoint"]
         )
-        return Campaign(run, engine, source, forecast.to(device))
+        campaign = HorizonCampaign if horizon else Campaign
+        return campaign(run, engine, source, forecast.to(device))
 
     session = fresh(inputs)
     validation = session.validation(start, factories["veil"])
@@ -211,8 +275,8 @@ def run_campaign(champion, output, start=START, resume=None):
     strategy = frozen["strategy"]
     print("Frozen", strategy, flush=True)
     first = start + h.OFFSET
-    cases = session.evaluate(first, h.SIZE, [strategy])
-    comparison = h.assess(cases, first)
+    cases = session.evaluate(first, size, [strategy])
+    comparison = h.assess(cases, first, horizon=horizon)
     print("Scored", comparison, flush=True)
     challenges = stress(session, start, [strategy], factories)
     history, _ = session.play(inputs[-1], [strategy])
@@ -224,8 +288,8 @@ def run_campaign(champion, output, start=START, resume=None):
         raise ValueError("Changed stress outcomes")
     if replay.play(reloaded[-1], [strategy])[0] != history:
         raise ValueError("Changed historical replay")
-    confirmed = replay.evaluate(first, h.SIZE, [strategy], verify=True)
-    if h.assess(confirmed, first) != comparison:
+    confirmed = replay.evaluate(first, size, [strategy], verify=True)
+    if h.assess(confirmed, first, horizon=horizon) != comparison:
         raise ValueError("Changed independent comparison")
     witnesses = replay.clears(cases, first, strategy)
     h.previous.same(run, "long-flights", witnesses)
@@ -238,7 +302,10 @@ def run_campaign(champion, output, start=START, resume=None):
         "stress": challenges,
         "history": history,
         "comparison": comparison,
-        "reproduced": {"validation": 1536, "qualification": len(confirmed)},
+        "reproduced": {
+            "validation": 4096 if horizon else 1536,
+            "qualification": len(confirmed),
+        },
         "verified_long_flights": len(witnesses),
         "long_flights_sha256": q.digest(run / "long-flights.json"),
     }
@@ -267,8 +334,20 @@ def run_campaign(champion, output, start=START, resume=None):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--champion", type=Path, required=True)
-    parser.add_argument("--seed", type=int, default=START)
+    parser.add_argument("--seed", type=int)
+    parser.add_argument(
+        "--horizon",
+        action="store_true",
+        help="Use conditional forecasts and a 42-tick planning horizon",
+    )
     parser.add_argument("--resume", type=Path)
     parser.add_argument("--output", type=Path, default=ROOT.parent / "dodge-reviews")
     cli = parser.parse_args()
-    run_campaign(cli.champion, cli.output, cli.seed, cli.resume)
+    default = 1800001 if cli.horizon else START
+    run_campaign(
+        cli.champion,
+        cli.output,
+        default if cli.seed is None else cli.seed,
+        cli.resume,
+        horizon=cli.horizon,
+    )

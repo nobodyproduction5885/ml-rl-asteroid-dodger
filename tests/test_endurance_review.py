@@ -87,10 +87,11 @@ class ReviewTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "differs"):
             review.render(self.root)
 
-    @patch.object(review, "STRESS_SIZE", 1)
-    def test_relay_review_uses_correct_baseline_and_audits_attacks(self):
+    def forecast_fixture(self, campaign, start):
         settings = self.data["settings"]
-        settings["campaign"] = "relay"
+        settings.update(campaign=campaign, start=start)
+        self.case["seed"] = self.data["comparison"]["first"] = start + 100000
+        write(self.root, f"batch-{start+100000}", [self.case])
         write(self.root, "settings", settings)
         write(self.root, "training", self.data["training"])
         attacks = {"veil": {"id": 1}, "pincer": {"id": 2}}
@@ -106,7 +107,7 @@ class ReviewTests(unittest.TestCase):
                 **self.data["validation"],
             ),
         )
-        for name, seed in (("veil", 4009), ("pincer", 6009)):
+        for name, seed in (("veil", start + 4000), ("pincer", start + 6000)):
             write(self.root, name, attacks[name])
             write(self.root, f"batch-{seed}", [dict(self.case, seed=seed)])
             self.data["stress"][name] = {
@@ -117,6 +118,40 @@ class ReviewTests(unittest.TestCase):
                 },
             }
         self.save()
+
+    @patch.object(review, "STRESS_SIZE", 1)
+    @patch.object(review, "HORIZON_SIZE", 1)
+    def test_horizon_counts_targets_and_warnings(self):
+        self.data["reproduced"]["validation"] = 4096
+        self.data["comparison"].update(late_only_incumbent=0, late_only_hybrid=0)
+        plan = "H16,45,12,11,90,21@2200/H16,56,12,11,90,21"
+        self.data["validation"].update(
+            strategy=plan, targeted={"incumbent": [13] * 5, plan: [55] * 5}
+        )
+        self.data["history"] = {
+            str(s): [{}, {"ticks": 13}, {"ticks": 55}] for s in review.PERSISTENT
+        }
+        self.forecast_fixture("horizon", 1800001)
+        path = review.render(self.root)
+        self.assertEqual(path.name, "Horizon-Endurance.html")
+        html = path.read_text(encoding="utf-8")
+        self.assertIn("42 ticks ahead", html)
+        self.assertIn("Five historical failures", html)
+        self.assertNotIn("__HORIZON__", html)
+        self.assertNotIn("local risk spread", html)
+        self.data["comparison"]["late_only_incumbent"] = 1
+        self.save()
+        with self.assertRaisesRegex(ValueError, "warning counts"):
+            review.load(self.root)
+        self.data["comparison"]["late_only_incumbent"] = 0
+        self.data["history"]["821010"][2]["ticks"] = 9999
+        self.save()
+        with self.assertRaisesRegex(ValueError, "historical"):
+            review.load(self.root)
+
+    @patch.object(review, "STRESS_SIZE", 1)
+    def test_relay_review_uses_correct_baseline_and_audits_attacks(self):
+        self.forecast_fixture("relay", 9)
         path = review.render(self.root)
         self.assertEqual(path.name, "Relay-Endurance.html")
         html = path.read_text(encoding="utf-8")

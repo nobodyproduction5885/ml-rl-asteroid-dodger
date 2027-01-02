@@ -97,7 +97,14 @@ hr { border: none; border-top: 1px solid var(--line); margin: 16px 0 }
     <table><thead><tr><th>Mean ticks</th><th>Safe</th><th>__BASE__</th><th>__PILOT__</th></tr></thead>
       <tbody id="stress"></tbody></table>
     <p>Veil presses from fog. Pincer sends converging groups. Neither affects the qualification score.</p>
-    <h2>Promotion requirements</h2><table><tbody id="gates"></tbody></table>
+__HORIZON__    <h2>Short-warning collisions</h2>
+    <table><thead><tr><th>Attack</th><th>Hybrid</th><th>Horizon</th></tr></thead>
+      <tbody id="warnings"></tbody></table>
+    <h2>Five historical failures</h2>
+    <table><thead><tr><th>Seed</th><th>Hybrid</th><th>Horizon</th><th>Change</th></tr></thead>
+      <tbody id="history"></tbody></table>
+    <p>These five layouts helped tune the pilot. Their survival times are excluded from qualification.</p>
+__OTHER____END__    <h2>Promotion requirements</h2><table><tbody id="gates"></tbody></table>
     <p>The __PILOT_LOWER__ must pass every check on ordinary layouts. A collision on the last tick misses that milestone.</p>
   </section>
 </div>
@@ -141,12 +148,24 @@ data.stages.forEach((t, i) => row("counts", [fmt(t), ...keys.map(k => fmt(score[
 row("counts", ["Short warning", ...keys.map(k => fmt(score[k].late))]);
 $("interval").textContent = "Mean survival change " + signed(score.mean_delta) +
   " ticks. Paired 95% interval " + score.interval.map(signed).join(" to ") + " ticks.";
-const [settings, threshold] = data.strategy.split("@");
+__HORIZON__const threshold = Number(data.strategy.split("@")[1].split("/")[0]) / 100;
+$("switch").textContent = "Horizon projected visible tracks up to 42 ticks ahead. The fog model guided " +
+  pct(1 - score.hybrid.incumbent_steps / score.hybrid.total_steps) +
+  " of decisions. It takes over in or near the fog when the ordinary model estimates at least " +
+  threshold + "% risk in the ship’s lane.";
+for (const [seed, oldTicks, newTicks] of data.targeted) {
+  row("history", [String(seed), fmt(oldTicks), fmt(newTicks), signed(newTicks - oldTicks)]);
+}
+for (const name of ["veil", "pincer"]) {
+  const attack = data.attacks[name].pilots;
+  row("warnings", [name === "veil" ? "Veil" : "Pincer", fmt(attack.incumbent.late), fmt(attack.hybrid.late)]);
+}
+__OTHER__const [settings, threshold] = data.strategy.split("@");
 $("switch").textContent = "The __BASE_LOWER__ controlled " +
   pct(score.hybrid.incumbent_steps / score.hybrid.total_steps) +
   " of decisions. Predictive escape took over when the local risk spread reached " +
   (+threshold / 100) + " percentage points within " + settings.split(",")[0] + " lanes.";
-$("attackInfo").textContent = fmt(data.attacks.veil.count) + " layouts per family, capped at 2,048 ticks.";
+__END__$("attackInfo").textContent = fmt(data.attacks.veil.count) + " layouts per family, capped at 2,048 ticks.";
 for (const name of ["veil", "pincer"]) {
   const attack = data.attacks[name].pilots;
   row("stress", [name === "veil" ? "Veil" : "Pincer", ...keys.map(k => fmt(attack[k].mean))]);

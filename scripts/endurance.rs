@@ -7,6 +7,8 @@ const BLOCK: usize = 512;
 const LANES: usize = 79;
 const ALL: u128 = (1 << LANES) - 1;
 const H: usize = 26;
+// The slowest rock takes at most floor(297 / 7) ticks to pass the ship.
+const FULL: usize = 42;
 type Masks = [u128; H];
 
 fn expand(x: u128) -> u128 {
@@ -43,9 +45,11 @@ impl Rock {
             self.vx = -self.vx;
         }
     }
-    fn forecast(self, masks: &mut Masks) {
+    fn forecast(self, masks: &mut [u128]) {
         let gap = 258 - self.y;
-        for dt in (gap.div_euclid(self.vy) + 1).max(1)..=((gap + 39).div_euclid(self.vy)).min(26) {
+        for dt in (gap.div_euclid(self.vy) + 1).max(1)
+            ..=((gap + 39).div_euclid(self.vy)).min(masks.len() as i32)
+        {
             masks[dt as usize - 1] |= blocked(reflect(self.x + dt * self.vx));
         }
     }
@@ -59,6 +63,8 @@ struct Arena {
 }
 struct Frame {
     masks: Masks,
+    extended: [u128; FULL],
+    left: i32,
     risk: [f32; 79],
     delta: [f32; 79],
     impacts: Vec<(u128, usize)>,
@@ -126,9 +132,9 @@ impl Arena {
         for i in 0..9 {
             inputs.push((1. - (8. * pos - i as f64).abs()).max(0.) as f32);
         }
-        let mut masks = [0; H];
+        let mut extended = [0; FULL];
         for r in &self.tracks {
-            r.forecast(&mut masks);
+            r.forecast(&mut extended);
         }
         let mut impacts = vec![];
         for (i, r) in self.rocks.iter_mut().enumerate() {
@@ -142,7 +148,9 @@ impl Arena {
             }
         }
         Frame {
-            masks,
+            masks: extended[..H].try_into().unwrap(),
+            extended,
+            left,
             impacts,
             risk: [0.; 79],
             delta: [0.; 79],
@@ -518,7 +526,20 @@ fn main() {
                     } else if k > selectors {
                         let pilot = &strategies[k - selectors - 1];
                         let risk = &predictions[i][..LANES];
-                        if pilot.use_incumbent(x, risk) {
+                        if pilot.extended {
+                            // The high bit now records the ordinary forecast.
+                            let prior = &predictions[i][LANES..];
+                            delegated = !pilot.fog(x, prior, f.left);
+                            if delegated {
+                                pilot.choose(x, &f.extended, prior)
+                            } else {
+                                pilot
+                                    .fog_profile
+                                    .as_ref()
+                                    .unwrap()
+                                    .choose(x, &f.extended, risk)
+                            }
+                        } else if pilot.use_incumbent(x, risk) {
                             delegated = true;
                             reference()
                         } else {

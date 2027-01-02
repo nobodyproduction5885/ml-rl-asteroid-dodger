@@ -1,4 +1,4 @@
-"""Audit a completed Hybrid or Relay campaign and generate its offline viewer."""
+"""Audit an Endurance campaign and generate its offline viewer."""
 
 import argparse
 import json
@@ -12,6 +12,8 @@ PILOTS = ("safe", "incumbent", "hybrid")
 STAGES = (960, 1920, 3840, 7680, 15360, 30720)
 SIZE = 25000
 STRESS_SIZE = 1024
+HORIZON_SIZE = 50000
+PERSISTENT = (821008, 821009, 821010, 821011, 821012)
 ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -75,6 +77,7 @@ def audit_scores(cases, report):
     crashes = dict.fromkeys(PILOTS, 0)
     expected = {}
     wins = losses = delegated = 0
+    old_only = new_only = 0
     for case in cases:
         for pilot, row, digest in zip(
             PILOTS, case["results"], case["paths"], strict=True
@@ -94,6 +97,10 @@ def audit_scores(cases, report):
             if survived >= STAGES[-2]:
                 expected[case["seed"], pilot] = (ticks, row["collision"], digest)
         _, old, new = case["results"]
+        old_late = 0 < old["warning"] <= 8
+        new_late = 0 < new["warning"] <= 8
+        old_only += old_late and not new_late
+        new_only += new_late and not old_late
         wins += int(new["ticks"] > old["ticks"])
         losses += int(new["ticks"] < old["ticks"])
         if not 0 <= new["incumbent_steps"] <= new["ticks"]:
@@ -117,6 +124,12 @@ def audit_scores(cases, report):
             n - bisect_left(values, t) for t in range(0, STAGES[-1] + 1, 60)
         ]
 
+    if report.get("settings", {}).get("campaign") == "horizon":
+        if (old_only, new_only) != (
+            score["late_only_incumbent"],
+            score["late_only_hybrid"],
+        ):
+            raise ValueError("Inconsistent paired warning counts")
     old, new = score["incumbent"], score["hybrid"]
     gates = {
         "supported": score["interval"][0] > 0,
@@ -147,9 +160,10 @@ def check_bundle(run, report, report_digest):
             raise ValueError("Unexpected champion for unsuccessful run")
         return
     manifest = json.loads((folder / "champion.json").read_bytes())
-    relay = report["settings"].get("campaign") == "relay"
+    campaign = report["settings"].get("campaign")
+    relay = campaign in ("relay", "horizon")
     if (
-        manifest["schema"] != (4 if relay else 3)
+        manifest["schema"] != (5 if campaign == "horizon" else 4 if relay else 3)
         or (relay and not manifest.get("incumbent_strategy"))
         or manifest["qualification_sha256"] != report_digest
         or manifest["previous"] != report["settings"]["champion"]
@@ -204,20 +218,39 @@ def check_relay(run, report, frozen):
                 raise ValueError("Attack totals changed")
 
 
+def targeted(report, frozen):
+    """Cross-check the five development flights against the frozen comparison."""
+    validation = report["validation"]
+    strategy = validation["strategy"]
+    if frozen["targeted"] != validation["targeted"]:
+        raise ValueError("Changed targeted results")
+    records = []
+    for i, seed in enumerate(PERSISTENT):
+        _, old, new = report["history"][str(seed)]
+        pair = [old["ticks"], new["ticks"]]
+        if pair != [frozen["targeted"][key][i] for key in ("incumbent", strategy)]:
+            raise ValueError("Changed historical flight")
+        records.append([seed, *pair])
+    return records
+
+
 def load(run):
     raw = (run / "qualification.json").read_bytes()
     report = json.loads(raw)
     settings = read_record(run / "settings.json")
     frozen = read_record(run / "frozen.json")
     result = report["comparison"]
+    horizon = settings.get("campaign") == "horizon"
     n, first, block = result["n"], result["first"], settings["batch"]
     if (
         settings != report["settings"]
         or settings["count"] != n
-        or n != SIZE
+        or n != (HORIZON_SIZE if horizon else SIZE)
+        or (horizon and settings["start"] < 1800001)
         or block != 64
         or first != settings["start"] + 100000
-        or report["reproduced"] != {"validation": 1536, "qualification": n}
+        or report["reproduced"]
+        != {"validation": 4096 if horizon else 1536, "qualification": n}
         or tuple(report["stages"]) != STAGES
         or frozen["settings"] != settings
         or frozen["training"] != report["training"]["checkpoint"]
@@ -225,7 +258,7 @@ def load(run):
     ):
         raise ValueError("Incomplete qualification")
     check_bundle(run, report, sha256(raw).hexdigest())
-    if settings.get("campaign") == "relay":
+    if horizon or settings.get("campaign") == "relay":
         check_relay(run, report, frozen)
     long_path = run / "long-flights.json"
     if sha256(long_path.read_bytes()).hexdigest() != report["long_flights_sha256"]:
@@ -251,7 +284,9 @@ def load(run):
         "attacks": report["stress"],
         "strategy": report["validation"]["strategy"],
     }
-    if settings.get("campaign") == "relay":
+    if horizon:
+        data["targeted"] = targeted(report, frozen)
+    elif settings.get("campaign") == "relay":
         data["relay"] = True
     return data
 
@@ -265,9 +300,19 @@ def render(run):
         "<", "\\u003c"
     )
     template = Path(__file__).with_suffix(".html").read_text(encoding="utf-8")
-    pilot, base = (
-        ("Relay", "Hybrid") if audited.get("relay") else ("Hybrid", "Selector")
-    )
+    if "targeted" in audited:
+        pilot, base = "Horizon", "Hybrid"
+    elif audited.get("relay"):
+        pilot, base = "Relay", "Hybrid"
+    else:
+        pilot, base = "Hybrid", "Selector"
+    # Strip optional sections before substituting data. Older reports must
+    # stay byte-identical so their read-only reproduction check still works.
+    while "__HORIZON__" in template:
+        prefix, _, tail = template.partition("__HORIZON__")
+        special, _, tail = tail.partition("__OTHER__")
+        original, _, suffix = tail.partition("__END__")
+        template = prefix + (special if "targeted" in audited else original) + suffix
     for key, name in (("PILOT", pilot), ("BASE", base)):
         template = template.replace(f"__{key}__", name).replace(
             f"__{key}_LOWER__", name.lower()

@@ -95,7 +95,13 @@ def batch(
         from scripts.blackout import parse
 
         for strategy in strategies:
-            if "@" in strategy:
+            if strategy.startswith("H"):
+                from scripts.emergence import horizon_parts
+
+                if incumbent is None:
+                    raise ValueError("Horizon requires both forecasts")
+                horizon_parts(strategy)
+            elif "@" in strategy:
                 from scripts.emergence import policy_parts
 
                 if len(players) != 1:

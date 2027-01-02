@@ -124,6 +124,56 @@ def use_incumbent(lane, risk, depth, threshold):
     return np.float32((local.max() - local.min()) * np.float32(10000)) < threshold
 
 
+def horizon_parts(strategy):
+    """Two planner configurations separated by a local probability threshold."""
+    ordinary, sep, fog = strategy.partition("/")
+    if not sep or not ordinary.startswith("H") or not fog.startswith("H"):
+        raise ValueError("Expected two Horizon profiles")
+    base, threshold = policy_parts(ordinary[1:])
+    return base, threshold, blackout.parse(fog[1:])
+
+
+def fog_alert(lane, left, prior, threshold):
+    return (
+        left - 30 <= 5 * lane + 25 < left + 230
+        and prior[lane] * np.float32(10000) >= threshold
+    )
+
+
+class Horizon:
+    """Keep both forecasts current. Only steer with the specialist near a risky mask."""
+
+    def __init__(self, prior, specialist, strategy):
+        self.nets = prior, specialist
+        self.ordinary, self.threshold, self.fog = horizon_parts(strategy)
+
+    def begin_flight(self):
+        states = [None, None]
+        tracker = memory.Tracker()
+
+        @torch.inference_mode()
+        def choose(lane, contacts, left):
+            fresh, hidden = tracker.update(contacts, left)
+            x = torch.tensor(
+                memory.inputs(left, contacts, hidden, fresh), dtype=torch.float32
+            ).view(1, 1, -1)
+            fields = []
+            for i, net in enumerate(self.nets):
+                logits, states[i] = net(x, states[i])
+                fields.append(logits.sigmoid().flatten().numpy())
+            alert = fog_alert(lane, left, fields[0], self.threshold)
+            masks = motion.forecast(tracker.tracks, horizon=42)
+            return blackout.choose(
+                lane,
+                masks,
+                fields[int(alert)],
+                self.fog if alert else self.ordinary,
+                extended=True,
+            )
+
+        return choose
+
+
 class Hybrid:
     """Both experts observe the complete flight, even while inactive."""
 

@@ -130,7 +130,7 @@ def parse(strategy):
     return values
 
 
-def choose(lane, masks, risk, settings):
+def choose(lane, masks, risk, settings, *, extended=False):
     """Python reference for the independent native planner."""
     depth, exposure, margin, window, wall, cap = settings
     reach = 1 << lane
@@ -146,21 +146,38 @@ def choose(lane, masks, risk, settings):
     safe = layers[-1]
     for previous in reversed(layers[depth - 1 : -1]):
         safe = memory.expand(safe) & previous
-    obstacles = 1 << LANES
-    for mask in masks[max(0, depth - window - 1) : depth + window]:
-        obstacles |= mask
 
-    def cost(j):
+    def merged(part):
+        obstacles = 1 << LANES
+        for mask in part:
+            obstacles |= mask
+        return obstacles
+
+    end = min(depth + window, len(layers)) if extended else depth + window
+    part = masks[max(0, depth - window - 1) : end]
+    obstacles = merged(part)
+    segments = []
+    segment_weight = 0
+    if extended:
+        segment_weight, cap = cap, 2**31 - 1
+        split = len(part) // 3
+        last = len(part) - split
+        segments = [merged(part[:split]), merged(part[split:last]), merged(part[last:])]
+
+    def clearance(j, obstacles):
         left = j - (obstacles & ((1 << j) - 1)).bit_length()
         east = obstacles >> j
         right = (east & -east).bit_length() - 2
-        clearance = min(left, right, margin)
+        return min(left, right, margin)
+
+    def cost(j):
         edge = max(0, 10 - min(j, LANES - 1 - j))
         return (
             min(cap, int(float(risk[j]) + 0.5))
             + edge * wall
             + 10 * abs(j - lane)
-            - 100 * clearance
+            - 100 * clearance(j, obstacles)
+            - segment_weight * sum(clearance(j, mask) for mask in segments)
         )
 
     risk = risk * float(exposure) * 100.0

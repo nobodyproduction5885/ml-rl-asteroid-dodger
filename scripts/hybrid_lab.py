@@ -103,8 +103,9 @@ def select(clean, veil, profiles=None):
     return max(balanced or pool or choices, key=merit)
 
 
-def assess(cases, first):
-    if [c["seed"] for c in cases] != list(range(first, first + SIZE)):
+def assess(cases, first, *, horizon=False):
+    size = 50000 if horizon else SIZE
+    if [c["seed"] for c in cases] != list(range(first, first + size)):
         raise ValueError("Expected every independent layout once, in order")
     rows = [c["results"] for c in cases]
     result = q.compare([r[1:] for r in rows], first)
@@ -148,6 +149,8 @@ def validate_outcomes(batch, seeds, count, limit):
 
 
 class Campaign:
+    workers = 2
+
     def __init__(self, run, engine, models, selector, profile, net):
         self.run, self.engine = run, engine
         self.models, self.selector, self.profile, self.net = (
@@ -195,7 +198,7 @@ class Campaign:
             return cases
 
         cases = []
-        with ThreadPoolExecutor(max_workers=2) as workers:
+        with ThreadPoolExecutor(max_workers=self.workers) as workers:
             for batch in workers.map(process, range(0, size, BATCH)):
                 cases.extend(batch)
                 if len(cases) % 2048 == 0 or len(cases) == size:
@@ -267,28 +270,26 @@ def verify_path(seed, path, result):
 def register(run, champion, training, choice):
     report = json.loads((run / "qualification.json").read_bytes())
     result = report["comparison"]
+    horizon = report["settings"].get("campaign") == "horizon"
+    size = 50000 if horizon else SIZE
     if (
         not result["promoted"]
         or not all(result["gates"].values())
-        or result["n"] != SIZE
-        or report["reproduced"]["qualification"] != SIZE
+        or result["n"] != size
+        or report["reproduced"]["qualification"] != size
         or report["validation"]["strategy"] != choice
         or report["training"] != training
         or report["settings"]["champion"] != q.digest(champion / "champion.json")
     ):
         raise ValueError("Unqualified hybrid")
     original = json.loads((champion / "champion.json").read_bytes())
-    relay = report["settings"].get("campaign") == "relay"
+    relay = horizon or report["settings"].get("campaign") == "relay"
     if original["schema"] != (3 if relay else 1):
         raise ValueError("Unexpected incumbent schema")
     if relay:
-        if (
-            result["gates"]
-            != q.promotion_gates(
-                result["incumbent"], result["hybrid"], result["interval"]
-            )
-            or report["reproduced"]["validation"] != 1536
-        ):
+        if result["gates"] != q.promotion_gates(
+            result["incumbent"], result["hybrid"], result["interval"]
+        ) or report["reproduced"]["validation"] != (4096 if horizon else 1536):
             raise ValueError("Inconsistent relay promotion")
         previous.registry.load(champion)
     with tempfile.TemporaryDirectory(dir=run) as tmp:
@@ -305,7 +306,7 @@ def register(run, champion, training, choice):
             original["incumbent"] = e.deep.replay.snapshot(dest)
             original["incumbent_strategy"] = original["strategy"]
         original.update(
-            schema=4 if relay else 3,
+            schema=5 if horizon else 4 if relay else 3,
             forecast=training["checkpoint"],
             strategy=choice,
             previous=q.digest(champion / "champion.json"),

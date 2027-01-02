@@ -95,14 +95,14 @@ class MotionArena(AsteroidDodgerEnv):
         self.contacts = tuple(visible)
 
 
-def forecast(contacts):
-    """Only immutable sensor readings enter the 26-tick prediction."""
-    masks = [0] * deep.HORIZON
+def forecast(contacts, horizon=deep.HORIZON):
+    """Project observed tracks only, ending at the last possible crossing."""
+    masks = [0] * horizon
     top = lab.ARENA["height"] - 50
     for x, y, vx, vy in contacts:
         gap = top - y - RADIUS
         first = max(1, gap // vy + 1)
-        last = min(deep.HORIZON, (gap + 39) // vy)
+        last = min(horizon, (gap + 39) // vy)
         for t in range(first, last + 1):
             cx = reflected(x + t * vx)
             lo = max(0, (cx - 50) // deep.STEP + 1)

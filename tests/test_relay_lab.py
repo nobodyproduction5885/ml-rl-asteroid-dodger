@@ -196,6 +196,39 @@ class RelayTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "champion"):
             relay.load_incumbent(folder, relay.START, "cpu")
 
+    def test_horizon_export_requires_the_larger_panel(self):
+        old, report = self.setup_bundle()
+        run = self.root / "horizon"
+        run.mkdir()
+        plan = relay.HORIZON_PROFILES[0]
+        report["settings"] = {
+            "campaign": "horizon",
+            "champion": q.digest(old / "champion.json"),
+        }
+        report["validation"]["strategy"] = plan
+        torch.save(self.new.state_dict(), run / "emergence.pth")
+        report["training"]["checkpoint"] = e.deep.replay.snapshot(run / "emergence.pth")
+
+        def register():
+            (run / "qualification.json").write_text(json.dumps(report))
+            h.register(run, old, report["training"], plan)
+
+        with self.assertRaisesRegex(ValueError, "Unqualified"):
+            register()
+        report["comparison"]["n"] = report["reproduced"]["qualification"] = 50000
+        with self.assertRaisesRegex(ValueError, "Inconsistent"):
+            register()
+        report["reproduced"]["validation"] = 4096
+        register()
+        bundle = run / "endurance-champion"
+        _, pilot = relay.registry.load(bundle)
+        self.assertIsInstance(pilot, em.Horizon)
+        self.assertEqual(q.flat(pilot.nets[0]), q.flat(self.old))
+        self.assertEqual(q.flat(pilot.nets[1]), q.flat(self.new))
+        (bundle / "incumbent.pth").write_bytes(b"changed")
+        with self.assertRaises(ValueError):
+            relay.registry.load(bundle)
+
     def test_export_keeps_the_incumbent_forecast_and_rejects_changes(self):
         old, report = self.setup_bundle()
         before = q.digest(old / "champion.json")
