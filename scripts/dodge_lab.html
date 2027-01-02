@@ -1,0 +1,423 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Asteroid Dodger · Flight review</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#0a101b;color:#f2f6ff;font:16px/1.5 system-ui,sans-serif}
+main{max-width:1040px;margin:auto;padding:32px 4vw 60px}
+small,footer,p{color:#aabbd0}p{margin:6px 0 16px}
+header,section,.controls,.labels{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header{border-bottom:1px solid #2c394c;padding-bottom:14px}
+header strong{letter-spacing:2px;text-transform:uppercase;font-size:12px;color:#70ebd4}
+h1{font-size:clamp(26px,4vw,40px);letter-spacing:-1px;line-height:1.2;margin:22px 0 6px}
+h2{font-size:20px;margin:0}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+td,th{padding:9px 8px;border-bottom:1px solid #273245;text-align:right}
+th{font-size:13px;color:#adbed3;font-weight:500}
+td:first-child,th:first-child{text-align:left}
+#scores .leader,#grid tr:first-child{color:#70ebd4;background:#10302f}
+.scroll{overflow-x:auto}
+section,details{margin-top:26px}
+select,button{font:inherit;border:1px solid #44546e;color:inherit;background:#172338;padding:7px 12px;border-radius:6px;max-width:100%;cursor:pointer}
+button{background:#70ebd4;color:#061e25;font-weight:650;min-width:86px}
+.duo{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:12px 0}
+article{min-width:0;background:#111c2d;border:1px solid #2c394c;border-radius:10px;overflow:hidden}
+.labels{padding:10px 14px;font-size:14px}
+canvas{display:block;width:100%;height:auto}
+.controls input{flex:1;min-width:80px;accent-color:#70ebd4}
+output{font:14px monospace}
+summary{cursor:pointer;font-weight:600}
+footer{font-size:13px;margin-top:24px;overflow-wrap:anywhere}
+@media(max-width:600px){main{padding:16px 12px 36px}td,th{font-size:12px;padding:7px 3px}.labels{padding:6px 8px;font-size:12px;gap:2px}.duo{gap:6px}.controls{gap:6px}button,select{font-size:14px}}
+</style>
+<main>
+<header><strong>Asteroid Dodger &nbsp; / &nbsp; Flight review</strong><small id="seeds"></small></header>
+<h1 id="headline"></h1>
+<p id="policy"></p>
+<table aria-label="Held-out results">
+<thead><tr><th>Policy</th><th>Cleared</th><th>Hits</th><th>Avg. ticks</th><th>Avg. reward</th></tr></thead>
+<tbody id="scores"></tbody></table>
+<details id="replayRounds" hidden open>
+<summary>Training and retention checks</summary>
+<p id="retention"></p>
+<div class="scroll"><table aria-label="Training rounds and validation clears">
+<thead><tr><th>Round</th><th>Tier</th><th>Corrections</th><th>Storm</th><th>Gates</th><th>Slalom</th><th>Eligible</th></tr></thead>
+<tbody id="roundRows"></tbody></table></div>
+</details>
+<details id="patterns" hidden open><summary>Clears by pattern</summary>
+<div class="scroll"><table aria-label="Test clears by pattern">
+<thead><tr><th>Pattern</th><th>Random</th><th>Planner</th><th>Shuffled</th><th>Staged</th><th>Guided</th></tr></thead>
+<tbody id="patternRows"></tbody></table></div>
+</details>
+<section><h2>Paired replay</h2><select id="cases" aria-label="Replay by level and seed"></select></section>
+<p id="visibility" hidden><label><input type="checkbox" id="reveal"> Reveal hidden rocks in replay</label>
+<br><small>The shaded region blocks sensor readings. Revealing a rock here never changes the recorded actions.</small></p>
+<div class="duo">
+<article><div class="labels"><b id="leftLabel">Baseline</b><output id="baselineState"></output></div><canvas id="baseline" width="880" height="640" aria-label="Baseline flight"></canvas></article>
+<article><div class="labels"><b id="rightLabel">Selected</b><select id="controller" hidden aria-label="Compare with baseline"><option value="selected">Challenger</option><option value="dqn">DQN</option></select><output id="selectedState"></output></div><canvas id="selected" width="880" height="640" aria-label="Comparison flight"></canvas></article>
+</div>
+<div class="controls">
+<button id="play">Play</button><input type="range" min="0" id="time" aria-label="Replay tick">
+<output id="tick"></output><select id="speed" aria-label="Speed"><option value="80">0.5×</option><option value="40" selected>1×</option><option value="20">2×</option></select>
+</div>
+<p><small>Both flights use the same asteroid pattern. Each stops at impact or the time limit.
+The white dot on each rock is the point the game uses to detect a hit inside the ship’s box.</small></p>
+<details id="campaign" hidden open>
+<summary>Checkpoint comparison</summary>
+<p id="selection"></p>
+<div class="scroll">
+<table aria-label="Validation and test clears by training seed">
+<thead><tr><th>Level / reward</th><th>Seed</th><th>32 ep.</th><th>48 ep.</th><th>72 ep.</th><th>Picked</th><th>Test</th></tr></thead>
+<tbody id="models"></tbody>
+</table>
+</div>
+</details>
+<details open><summary id="tuning">Tuning results</summary>
+<p>Ranked by clears, then mean reward, then fewer movement commands.</p>
+<table aria-label="Tuning results"><thead><tr><th>Lookahead</th><th>Margin</th><th>Cleared</th><th>Avg. reward</th><th>Moves</th></tr></thead><tbody id="grid"></tbody></table>
+</details>
+<footer id="source"></footer>
+</main>
+<script id="data" type="application/json">__RESULTS__</script>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const data = JSON.parse($("data").textContent);
+const {scores, ranking, arena, holdout, tuning, cases} = data;
+const memory = data.schema === 8;
+const escapeLab = data.schema === 10;
+const adaptive = data.schema === 9 || escapeLab;
+const motion = data.schema === 7 || memory || adaptive;
+const motionNames = escapeLab ? {baseline:"Safe routes",straight:"Straight forecast",fixed:"Full risk",adaptive:"Adaptive risk",emergency:"Emergency",selected:"Learned selector"} :
+  adaptive ? {baseline:"Safe routes",straight:"Straight forecast",fixed:"Full risk",selected:"Adaptive risk"} :
+  memory ? {baseline:"Straight forecast",frozen:"Frozen network",tracked:"Tracked forecast",route:"Safe routes",reset:"Reset GRU",selected:"Memory GRU"} : {baseline:"Straight forecast",frozen:"Frozen network",selected:"Motion network"};
+const deep = data.schema === 6;
+const replay = data.schema === 5 || deep;
+const curriculum = data.schema === 4;
+const campaign = data.schema === 3 || curriculum;
+const neural = data.schema === 2 || campaign;
+const span = a => a[0] + "–" + a[a.length-1];
+$("seeds").textContent = "Test seeds " + span(holdout);
+if (motion) {
+  $("headline").textContent = "How long can the pilots survive?";
+  if (escapeLab) {
+    $("headline").textContent = "When should the planner switch strategies?";
+    const hw = data.training[data.choice].compute;
+    $("policy").textContent = data.sample_count + " decisions from " + data.source_cases +
+      " historical flights. Trained on " + (hw.name || hw.device) +
+      ". The selector may only choose moves with the longest known safe continuation. Flights run up to 15,360 ticks.";
+    $("campaign").hidden = false;
+    $("campaign").querySelector("summary").textContent = "Validation at 1,920 ticks";
+    const head = $("models").parentElement.tHead.rows[0];
+    head.replaceChildren();
+    for (const title of ["Pilot","Cleared","Saved","Lost","Mean ticks","Selected"]) {
+      const th=document.createElement("th");
+      th.textContent=title;
+      head.append(th);
+    }
+    for (const [key,v] of Object.entries(data.validation)) {
+      row("models",[motionNames[key] || key,v.clears+"/"+v.episodes,v.saved,v.lost,v.ticks,key===data.choice?"Yes":""]);
+    }
+    $("selection").textContent = "Paired change from Safe routes on fresh layouts averaged " +
+      data.paired.mean.toFixed(1) + " ticks. The 95% bootstrap interval spans " +
+      data.paired.interval.map(v=>v.toFixed(1)).join(" to ") + " ticks. No automatic promotion.";
+  } else if (adaptive) {
+    $("headline").textContent = "Can learned risk extend survival?";
+    const tune = data.tuning, profile = tune.profiles[tune.choice];
+    $("policy").textContent = "Each pilot flies until impact or 7,680 ticks. The adaptive pilot reduces the weight of learned risk when the models disagree or escape options narrow. Selected gain " + profile.gain + ", maximum cost difference " + profile.cap + ".";
+    $("campaign").hidden = false;
+    $("campaign").querySelector("summary").textContent = "Failure replay and validation";
+    const head = $("models").parentElement.tHead.rows[0];
+    head.replaceChildren();
+    for(const title of ["Gain","Cap","Rescued","Lost","960 ticks","1,920 ticks","Selected"]) {
+      const th=document.createElement("th");
+      th.textContent=title;
+      head.append(th);
+    }
+    for(const [key,p] of Object.entries(tune.profiles)) {
+      const r = tune.replay[key], v = tune.validation[key];
+      row("models",[p.gain,p.cap,r.saved,r.lost,...(v?v.map(s=>s.clears+"/"+s.episodes):["-","-"]),key===tune.choice?"Yes":""]);
+    }
+    const prior = tune.replay.baseline;
+    $("selection").textContent = "Replayed " + (prior.episodes-prior.clears) + " crashes and " + prior.clears + " clears. Rescued and lost compare the last 48 decisions with Safe routes. Only three settings advanced to fresh validation flights.";
+  } else {
+    $("policy").textContent = "All pilots see the same contacts. Crosswind adds diagonal motion. Fog hides a moving part of that field. Endurance repeats Fog for three times as long. Validation selected " + data.candidate.file + ".";
+  }
+  $("leftLabel").textContent = motionNames.baseline;
+  $("rightLabel").hidden = true;
+  $("controller").replaceChildren(...Object.keys(motionNames).slice(1).reverse().map(k=>new Option(motionNames[k],k)));
+  if (memory) {
+    $("headline").textContent = "Does memory improve survival in fog?";
+    $("policy").textContent = "The tracker carries known rocks through fog. Safe routes plans around them. The recurrent network (GRU) estimates the risk of unseen rocks on each route. Reset GRU forgets its neural state every tick. Validation selected " + data.candidate.file + ".";
+    $("campaign").hidden = false;
+    $("campaign").querySelector("summary").textContent = "Endurance training and hidden-risk prediction";
+    const head = $("models").parentElement.tHead.rows[0];
+    head.replaceChildren();
+    for(const title of ["Epoch","Validation clears","Mean ticks","Selected"]) {
+      const th=document.createElement("th");
+      th.textContent=title;
+      head.append(th);
+    }
+    for(const r of data.rounds) row("models",[r.epoch,r.validation.clears+"/"+r.validation.episodes,r.validation.ticks,r.checkpoint.file===data.candidate.file?"Yes":""]);
+    $("selection").textContent = "Mean squared error for newly discovered threats on the same held-out routes (lower is better). Memory GRU scored " + data.calibration.brier.toFixed(5) + " and Reset GRU scored " + data.calibration.reset_brier.toFixed(5) + ".";
+  }
+  $("controller").hidden = false;
+  $("tuning").parentElement.hidden = true;
+  $("patterns").hidden = false;
+  const head = $("patternRows").parentElement.tHead.rows[0];
+  head.replaceChildren();
+  for (const label of [...(adaptive?["Ticks"]:["Pattern","Limit"]),...Object.values(motionNames)]) {
+    const th = document.createElement("th");
+    th.textContent = label;
+    head.append(th);
+  }
+  $("patterns").querySelector("summary").textContent = "Clears and average survival in ticks";
+  if (adaptive) $("patterns").querySelector("summary").textContent = "Survival milestones and mean ticks on the same flights";
+  for (const [pattern,group] of Object.entries(adaptive?data.stages:data.by_pattern)) {
+    row("patternRows",[pattern,...(adaptive?[]:[data.limits[pattern]]),...Object.keys(motionNames).map(k=>{
+      const v = group[k];
+      return v.clears+"/"+v.episodes+" ("+v.ticks+")";
+    })]);
+  }
+  $("reveal").onchange = render;
+} else if (replay) {
+  const promoted = data.decision.promoted;
+  const label = data.candidate.file.replace(".pth", "").replace("-", " ");
+  $("headline").textContent = promoted ? "New champion from " + label : "Previous champion retained";
+  $("policy").textContent = "The challenger is " + label + ". The table shows fresh test flights after selection. Compare the same flight against the challenger or the planner.";
+  $("leftLabel").textContent = "Incumbent";
+  $("rightLabel").hidden = true;
+  $("controller").replaceChildren(new Option("Challenger","selected"),new Option("Planner","planner"));
+  $("controller").hidden = false;
+  $("tuning").parentElement.hidden = true;
+  $("patterns").hidden = false;
+  $("patternRows").parentElement.tHead.rows[0].replaceChildren();
+  for (const title of ["Pattern","Incumbent","Challenger","Planner"]) {
+    const th = document.createElement("th");
+    th.textContent = title;
+    $("patternRows").parentElement.tHead.rows[0].append(th);
+  }
+  for (const [pattern,group] of Object.entries(data.by_pattern)) {
+    row("patternRows",[pattern,...["baseline","selected","planner"].map(k=>group[k].clears+"/"+group[k].episodes)]);
+  }
+  $("replayRounds").hidden = false;
+  const clears = rows => rows.filter(r=>!r.collision).length;
+  const {baseline,selected} = data.confirmation;
+  $("retention").textContent = "Validation uses 16 flights per pattern. The separate 24-flight Storm check went from " +
+    clears(baseline.Storm) + " to " + clears(selected.Storm) + " clears. Previously cleared Gates and Slalom flights lost in that check: " +
+    ["Gates","Slalom"].reduce((n,p)=>n+baseline[p].filter((r,i)=>!r.collision && selected[p][i].collision).length,0) + ".";
+  const patterns = deep ? Object.keys(data.by_pattern) : ["Storm","Gates","Slalom"];
+  if (deep) {
+    $("policy").textContent = "Three independent networks trained for three generations each. " +
+      "The challenger is " + data.candidate.file + ". Only visible rocks feed the 26-tick forecast. The teacher is off during evaluation.";
+    const head = $("roundRows").parentElement.tHead.rows[0];
+    head.replaceChildren();
+    for (const title of ["Seed","Generation","Examples",...patterns,"Eligible","Test clears"]) {
+      const th = document.createElement("th");
+      th.textContent = title;
+      head.append(th);
+    }
+    $("retention").textContent += " Each seed's validation winner also flew the same 250 test cases. Tests never decide promotion.";
+  }
+  row("roundRows",["Incumbent","-","-",...patterns.map(p=>clears(data.initial[p])),"-",...(deep?[scores.baseline.clears]:[])]);
+  data.rounds.forEach((r,i)=>{
+    const first = deep ? [r.seed,r.generation,r.samples] : [i+1,r.tier,r.corrections];
+    const test = r.test ? Object.values(r.test).reduce((n,v)=>n+v.clears,0) : "-";
+    row("roundRows",[...first,...patterns.map(p=>r.validation[p].clears),r.eligible?"Yes":"No",...(deep?[test]:[])]);
+  });
+} else if (curriculum) {
+  $("headline").textContent = "Can the ship fly without its teacher?";
+  $("policy").textContent = "All three networks trained on the same 96 layouts per seed. Staged starts easy. Guided also gets planner help for the first 64 episodes. Each neural ship flies on its own here.";
+  $("patterns").hidden = false;
+  for (const [pattern, group] of Object.entries(data.by_pattern)) {
+    row("patternRows", [pattern, ...["random","baseline","shuffled","staged","guided"].map(k=>group[k].clears+"/"+group[k].episodes)]);
+  }
+  $("tuning").parentElement.hidden = true;
+  $("campaign").hidden = false;
+  $("rightLabel").hidden = true;
+  $("controller").replaceChildren(new Option("Guided","guided"), new Option("Staged","staged"), new Option("Shuffled","shuffled"));
+  $("controller").hidden = false;
+  $("selection").textContent = "Each stage shows clears across " + data.validation.length * 3 +
+    " validation flights. Picked shows the best episode for each seed. Stars mark the three models in the replay. Test shows clears out of " + cases.length + " new flights.";
+  const headings = $("models").parentElement.tHead.rows[0].cells;
+  headings[0].textContent = "Training";
+  headings[3].textContent = "64 ep.";
+  headings[4].textContent = "96 ep.";
+  for (const [mode, group] of Object.entries(data.training)) {
+    for (const run of group.runs) {
+      const chosen = run.best.file === group.chosen.file;
+      row("models",[mode,run.seed,...run.checkpoints.map(c=>c.validation.clears),
+        run.best.episode + (chosen ? " ★" : ""), run.test.clears]);
+    }
+  }
+} else if (campaign) {
+  $("headline").textContent = "How reward shaping changes survival";
+  $("policy").textContent = "Compare the 18-tick planner with two DQNs. Both see the same hazard sensors. The shaped model gets an extra training penalty for risk and movement. Every flight below uses the original game score.";
+  $("tuning").parentElement.hidden = true;
+  $("campaign").hidden = false;
+  $("rightLabel").hidden = true;
+  $("controller").replaceChildren(new Option("Shaped", "shaped"), new Option("Scaled", "scaled"));
+  $("controller").hidden = false;
+  $("selection").textContent = "Columns show clears on " + data.validation.length +
+    " validation flights after each training stage. Picked shows the preferred episode for that seed. A star marks the model used above. Test shows clears on " +
+    holdout.length + " separate flights per level.";
+  for (const [level, groups] of Object.entries(data.training)) {
+    for (const [name, group] of Object.entries(groups)) {
+      for (const run of group.runs) {
+        const chosen = run.best.file === group.chosen.file;
+        row("models", [level + " / " + name, run.seed, ...run.checkpoints.map(c=>c.validation.clears),
+          run.best.episode + (chosen ? " ★" : ""), run.test.clears]);
+      }
+    }
+  }
+} else if (neural) {
+  $("headline").textContent = "Neural agent vs. two planners";
+  $("policy").textContent = "One CPU DQN per difficulty, " + data.training.Drift.episodes +
+    " training episodes each. Baseline looks ahead " + data.baseline.lookahead +
+    " ticks, challenger " + data.challenger.lookahead + ". Both use a " +
+    data.baseline.margin + " px margin. Change the right ship to compare flights.";
+  $("tuning").parentElement.hidden = true;
+  $("rightLabel").hidden = true;
+  $("controller").hidden = false;
+} else {
+  const winner = ranking[0].policy;
+  $("headline").textContent = "Selected policy cleared " + scores.selected.clears + " of " + scores.selected.episodes + " trials";
+  $("policy").textContent = "Lookahead " + winner.lookahead + " ticks · Margin " + winner.margin +
+    " px. Previous gap planner: " + data.baseline.lookahead + " ticks / " + data.baseline.margin +
+    " px. Each clear lasts " + arena.max_timesteps + " ticks. These seeds were held out of selection.";
+  $("tuning").textContent = ranking.length + " candidates · Tuning seeds " + span(tuning);
+}
+$("source").textContent = data.source.system + " · Python " + data.source.python +
+  " · Checkout " + (data.source.checkout_head || "unknown") + " · Inputs SHA-256 " + data.source.inputs_sha256;
+function row(id, cells) {
+  const tr = $(id).insertRow();
+  for (const cell of cells) tr.insertCell().textContent = cell;
+}
+const mostClears = Math.max(...Object.values(scores).map(s=>s.clears));
+for (const [name,s] of Object.entries(scores)) {
+  const label = motion ? motionNames[name] : replay ? {baseline:"Incumbent",selected:"Challenger",planner:"Planner"}[name] :
+    campaign && name==="baseline" ? "Planner" :
+    neural && name==="selected" ? "Challenger" : name==="dqn" ? "DQN" : name[0].toUpperCase()+name.slice(1);
+  row("scores", [label, s.clears+"/"+s.episodes,
+    s.episodes-s.clears, s.ticks, s.reward]);
+  if (s.clears === mostClears) $("scores").lastElementChild.classList.add("leader");
+}
+for (const s of ranking || []) row("grid",[s.policy.lookahead+" ticks",s.policy.margin+" px",
+  s.clears+"/"+s.episodes,s.reward,s.moves]);
+const picker = $("cases"), time = $("time");
+let timer = null, pair;
+function listCases() {
+  const previous = cases[+picker.value];
+  const key = $("controller").value;
+  const delta = c => c.results[key].reward - c.results.baseline.reward;
+  cases.sort((a,b) => delta(a)-delta(b));
+  const keep = picker.options.length ? cases.indexOf(previous) : 0;
+  picker.replaceChildren();
+  cases.forEach((c,i) => {
+    const tag = delta(c)<0 ? "regression" : c.results[key].collision ? "hit" : "clear";
+    const d = escapeLab && c.diagnosis[key];
+    const detail = d ? " · warning " + d.warning + " ticks · " +
+      (d.rescue_lead === null ? "no path through impact" : "last possible escape " + d.rescue_lead + " ticks before impact") +
+      (d.wall ? " · near wall" : "") : "";
+    picker.add(new Option(c.level+" · "+c.seed+" · "+tag+detail, i));
+  });
+  picker.value=keep;
+  loadPair();
+}
+function draw(name, step) {
+  const r = pair[name], t = Math.min(step,r.ticks);
+  const [first,...rocks] = motion ? pair.track[t] : r.frames[t];
+  const x = motion ? r.positions[t] : first;
+  const fog = motion && first !== null;
+  const end = t === r.ticks, hit = end && r.collision;
+  const color = hit ? "#ff806a" : name==="selected" ? "#70ebd4" : "#a9bcff";
+  $(name+"State").textContent = (end ? hit ? "Hit" : "Clear" : "Tick")+" "+t;
+  $(name+"State").style.color = color;
+  const ctx = $(name).getContext("2d"), w = arena.width, h = arena.height;
+  ctx.setTransform(880/w,0,0,640/h,0,0);
+  ctx.fillStyle = hit ? "#271721" : "#090f20";
+  ctx.fillRect(0,0,w,h);
+  for(let i=1;i<=105;i++) {
+    ctx.fillStyle=i%4 ? "#324764" : "#708197";
+    ctx.fillRect(i*197%w, (i*137+Math.floor(t/3))%h, 1.25,1.25);
+  }
+  if (fog) {
+    ctx.fillStyle="#374960";
+    ctx.fillRect(first,0,data.fog.width,data.fog.bottom);
+    ctx.strokeStyle="#9cb7d4";
+    ctx.strokeRect(first,0,data.fog.width,data.fog.bottom);
+  }
+  const y=h-50;
+  ctx.strokeStyle=color; ctx.lineWidth=1; ctx.strokeRect(x,y,50,40);
+  ctx.fillStyle=color; ctx.beginPath();
+  ctx.moveTo(x+25,y+3);ctx.lineTo(x+47,y+36);ctx.lineTo(x+25,y+29);ctx.lineTo(x+3,y+36);
+  ctx.closePath();ctx.fill();
+  ctx.fillStyle="#1d3553";ctx.fillRect(x+22,y+15,6,10);
+  for (const [cx,cy] of rocks) {
+    if (motion && (cy<0 || cy>=h)) continue;
+    if (fog && !$("reveal").checked && cy<data.fog.bottom && first<=cx && cx<first+data.fog.width) continue;
+    const radius=arena.asteroid_radius;
+    ctx.fillStyle="#9e533d";ctx.strokeStyle="#ffae79";
+    ctx.beginPath();ctx.arc(cx,cy,radius,0,2*Math.PI);ctx.fill();ctx.stroke();
+    ctx.fillStyle="#d7895c";ctx.beginPath();ctx.arc(cx-3,cy-3,4,0,2*Math.PI);ctx.fill();
+    ctx.fillStyle="white";ctx.beginPath();ctx.arc(cx,cy+radius,2,0,2*Math.PI);ctx.fill();
+  }
+}
+function render() {
+  $("tick").textContent=time.value+" / "+time.max;
+  for (const name of ["baseline","selected"]) draw(name,+time.value);
+}
+function pause() {
+  clearInterval(timer);timer=null;$("play").textContent="Play";
+}
+function start() {
+  if (time.value===time.max) time.value=0;
+  render();$("play").textContent="Pause";
+  timer=setInterval(()=>{
+    time.stepUp();render();
+    if(time.value===time.max) pause();
+  },+$("speed").value);
+}
+// Initial states and respawns are enough to reconstruct the shared flight.
+function expandTrack(events, limit) {
+  const rocks=[], frames=[];
+  const span=arena.width-2*arena.asteroid_radius;
+  const sweep=arena.width-data.fog.width;
+  let next=0;
+  for(let t=0;t<=limit;t++) {
+    while(next<events.length && events[next][0]===t) {
+      const e=events[next++];
+      rocks[e[1]]=e;
+    }
+    frames.push([sweep-Math.abs(t*3%(2*sweep)-sweep),...rocks.map(([start,,x,y,vx,vy])=>{
+      const dx=x-arena.asteroid_radius+(t-start)*vx;
+      const offset=(dx%(2*span)+2*span)%(2*span);
+      return [arena.asteroid_radius+span-Math.abs(offset-span),y+(t-start)*vy];
+    })]);
+  }
+  return frames;
+}
+function loadPair() {
+  pause();
+  const results = cases[+picker.value].results;
+  pair={baseline:results.baseline,selected:results[$("controller").value]};
+  if (motion) {
+    const flight=cases[+picker.value];
+    pair.track=adaptive?expandTrack(flight.events,Math.max(pair.baseline.ticks,pair.selected.ticks)):flight.track;
+    $("visibility").hidden=pair.track[0][0]===null;
+  }
+  time.max=Math.max(pair.baseline.ticks,pair.selected.ticks);
+  time.value=Math.max(0,Math.min(pair.baseline.ticks,pair.selected.ticks)-18);
+  render();
+}
+$("play").onclick=()=>timer===null ? start() : pause();
+$("speed").onchange=()=>{if(timer!==null){pause();start();}};
+picker.onchange=loadPair;
+$("controller").onchange=listCases;
+time.oninput=()=>{pause();render();};
+listCases();
+</script>
+</html>
