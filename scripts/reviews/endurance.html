@@ -1,0 +1,336 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>Hybrid Endurance · Flight review</title>
+<style>
+* { box-sizing: border-box }
+:root { color-scheme: dark; --mint: #67e5c6; --line: #30465c; --muted: #adc2d5 }
+body { margin: 0; background: #08131f; color: #edf4f9;
+  font: 15px/1.5 system-ui,sans-serif; font-variant-numeric: tabular-nums }
+main { width: min(1120px,94%); margin: 4vh auto }
+header,.row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap }
+h1,h2,p { margin: 0 }
+h1 { font-size: clamp(28px,4vw,42px); letter-spacing: -.045em }
+h2 { font-size: 19px }
+p,footer { color: var(--muted); margin: 8px 0 16px }
+small { color: var(--mint); letter-spacing: .16em; font-weight: 700; text-transform: uppercase }
+strong { font-size: clamp(22px,3vw,31px); display: block; letter-spacing: -.035em }
+section,article { background: #101f30; border: 1px solid var(--line); border-radius: 14px;
+  padding: clamp(12px,2vw,22px); min-width: 0 }
+#decision { padding: 6px 14px; border: 1px solid; border-radius: 30px; color: var(--mint); font-weight: 650 }
+.grid { display: grid; gap: 14px; grid-template-columns: 1.4fr 1fr; margin: 14px 0 }
+.stats { display: grid; gap: 14px; grid-template-columns: repeat(4,1fr) }
+article { color: var(--muted); font-size: 14px }
+article strong { color: #fff }
+canvas { width: 100%; display: block }
+#sky { aspect-ratio: 11/8; border-radius: 9px; background: #050f1c }
+table { border-collapse: collapse; width: 100%; font-size: 14px; margin: 12px 0 }
+th,td { text-align: right; padding: 7px 0; border-bottom: 1px solid var(--line) }
+th:first-child,td:first-child { text-align: left }
+th { font-size: 13px; font-weight: 600 }
+th:nth-child(2) { color: #8dbafa }
+th:nth-child(3) { color: #ffbf74 }
+th:nth-child(4) { color: var(--mint) }
+button,select { color: inherit; font: inherit; background: #21354c; border: 1px solid #47617b;
+  padding: 8px 12px; border-radius: 8px; cursor: pointer; max-width: 100% }
+button:hover,select:hover { background: #254666 }
+#play { min-width: 80px; background: var(--mint); color: #071b1d; font-weight: 700 }
+input { cursor: pointer; accent-color: var(--mint) }
+input[type=range] { width: 100%; margin: 14px 0 }
+label,output,#marker { font-size: 14px }
+#marker { min-height: 1.5em }
+hr { border: none; border-top: 1px solid var(--line); margin: 16px 0 }
+@media(max-width:800px) {
+  .grid { grid-template-columns: 1fr }
+  .stats { grid-template-columns: repeat(2,1fr) }
+}
+@media(max-width:380px) { table,th { font-size: 12px } }
+</style>
+<main>
+<small>Asteroid Dodger &nbsp; / &nbsp; Local experiment</small>
+<header><h1>Hybrid Endurance</h1><span id="decision"></span></header>
+<p id="caption"></p>
+<div class="stats">
+  <article>Hybrid mean ticks<strong id="mean"></strong></article>
+  <article>Gain over selector<strong id="gain"></strong></article>
+  <article>Short-warning change<strong id="late"></strong></article>
+  <article>Longest hybrid flight<strong id="longest"></strong></article>
+</div>
+<div class="grid">
+  <section>
+    <h2>Survival by tick</h2>
+    <p>Paired layouts still in flight. A logarithmic scale keeps the last few flights visible.</p>
+    <canvas id="plot" width="1140" height="432" aria-label="Surviving layouts over time"></canvas>
+    <input id="point" type="range" min="0" max="30720" value="1920" step="60" aria-label="Explore survival counts at a tick">
+    <div id="marker" class="row"></div>
+  </section>
+  <section>
+    <h2>Survival milestones</h2>
+    <table><thead><tr><th>Ticks</th><th>Safe</th><th>Selector</th><th>Hybrid</th></tr></thead>
+      <tbody id="counts"></tbody></table>
+    <p id="interval"></p>
+  </section>
+</div>
+<div class="grid">
+  <section id="recordings">
+    <div class="row"><h2>Long flights</h2><select id="flight" aria-label="Choose a recorded flight"></select></div>
+    <p id="outcome"></p>
+    <canvas id="sky" width="880" height="640" aria-label="Verified ship trajectory and asteroid positions"></canvas>
+    <input id="time" type="range" min="0" step="1" value="0" aria-label="Replay tick">
+    <div class="row">
+      <button id="play">Play</button><button id="jump">Last 60 ticks</button>
+      <select id="rate" aria-label="Playback speed">
+        <option value="20">20 ticks/s</option>
+        <option value="120" selected>120 ticks/s</option>
+        <option value="600">600 ticks/s</option>
+      </select>
+      <output id="read"></output>
+    </div>
+    <hr><label><input type="checkbox" id="reveal"> Reveal rocks behind fog during replay</label>
+    <p>The dotted outline marks the collision zone for asteroid centers.</p>
+  </section>
+  <section>
+    <h2>Switching decisions</h2><p id="switch"></p>
+    <h2>Attack tests</h2><p id="attackInfo"></p>
+    <table><thead><tr><th>Mean ticks</th><th>Safe</th><th>Selector</th><th>Hybrid</th></tr></thead>
+      <tbody id="stress"></tbody></table>
+    <p>Veil presses from fog. Pincer sends converging groups. Neither affects the qualification score.</p>
+    <h2>Promotion requirements</h2><table><tbody id="gates"></tbody></table>
+    <p>The hybrid must pass every check on ordinary layouts. A collision on the last tick misses that milestone.</p>
+  </section>
+</div>
+<footer>Safe routes is the deterministic planner. Short-warning impacts give the ship at most eight ticks to react.
+Recordings cover all qualification flights that survived 15,360 ticks.</footer>
+</main>
+<script>
+"use strict";
+const data = __CAMPAIGN__;
+const score = data.comparison;
+const $ = id => document.getElementById(id);
+const keys = ["safe", "incumbent", "hybrid"];
+const names = ["Safe", "Selector", "Hybrid"];
+const colors = ["#8dbafa", "#ffbf74", "#67e5c6"];
+const cap = data.stages.at(-1);
+const fmt = n => n.toLocaleString("en-US", {maximumFractionDigits: 0});
+const pct = x => (x * 100).toFixed(2) + "%";
+const signed = n => (n > 0 ? "+" : "") + fmt(n);
+
+function row(id, cells) {
+  const tr = document.createElement("tr");
+  for (const value of cells) {
+    const cell = document.createElement("td");
+    cell.textContent = value;
+    tr.append(cell);
+  }
+  $(id).append(tr);
+}
+
+$("decision").textContent = score.promoted ? "Hybrid promoted" : "Selector retained";
+if (!score.promoted) $("decision").style.color = colors[1];
+$("caption").textContent = fmt(score.n) + " paired layouts through " + fmt(cap) +
+  " ticks. The hybrid flew longer on " + fmt(score.wins) + ", shorter on " +
+  fmt(score.losses) + " and tied on " + fmt(score.ties) + ".";
+$("mean").textContent = fmt(score.hybrid.mean);
+$("gain").textContent = (score.mean_delta > 0 ? "+" : "") + pct(score.mean_delta / score.incumbent.mean);
+$("late").textContent = signed(score.hybrid.late - score.incumbent.late);
+const longest = data.flights.find(f => f.pilot === "hybrid");
+$("longest").textContent = longest ? fmt(longest.ticks) : "≤ 15,360";
+data.stages.forEach((t, i) => row("counts", [fmt(t), ...keys.map(k => fmt(score[k].clears[i]))]));
+row("counts", ["Short warning", ...keys.map(k => fmt(score[k].late))]);
+$("interval").textContent = "Mean survival change " + signed(score.mean_delta) +
+  " ticks. Paired 95% interval " + score.interval.map(signed).join(" to ") + " ticks.";
+const [settings, threshold] = data.strategy.split("@");
+$("switch").textContent = "The selector controlled " +
+  pct(score.hybrid.incumbent_steps / score.hybrid.total_steps) +
+  " of decisions. Predictive escape took over when the local risk spread reached " +
+  (+threshold / 100) + " percentage points within " + settings.split(",")[0] + " lanes.";
+$("attackInfo").textContent = fmt(data.attacks.veil.count) + " layouts per family, capped at 2,048 ticks.";
+for (const name of ["veil", "pincer"]) {
+  const attack = data.attacks[name].pilots;
+  row("stress", [name === "veil" ? "Veil" : "Pincer", ...keys.map(k => fmt(attack[k].mean))]);
+}
+const requirements = {
+  supported: "Positive lower confidence bound",
+  lift: "Mean gain above 5%",
+  milestones: "Every milestone maintained",
+  short_warning: "No extra short warnings"
+};
+for (const [key, label] of Object.entries(requirements)) {
+  row("gates", [label, score.gates[key] ? "Pass" : "Fail"]);
+  $("gates").lastChild.lastChild.style.color = score.gates[key] ? colors[2] : colors[1];
+}
+
+const ctx = $("plot").getContext("2d");
+ctx.scale(2, 2);
+function chart() {
+  const tick = +$("point").value;
+  const at = tick / 60;
+  const x = t => 55 + 500 * t / cap;
+  const y = v => 188 - 175 * Math.log1p(v) / Math.log1p(score.n);
+  ctx.clearRect(0, 0, 570, 216);
+  ctx.lineWidth = 1;
+  ctx.font = "12px system-ui";
+  ctx.strokeStyle = "#2e445a";
+  ctx.fillStyle = "#b0c7dd";
+  ctx.textAlign = "right";
+  for (const v of [0, 3, 30, 300, 3000, score.n]) {
+    ctx.beginPath();
+    ctx.moveTo(55, y(v));
+    ctx.lineTo(555, y(v));
+    ctx.stroke();
+    ctx.fillText(fmt(v), 47, y(v) + 4);
+  }
+  ctx.textAlign = "center";
+  for (const t of [0, 7680, 15360, 23040, cap]) ctx.fillText(fmt(t), Math.min(545, x(t)), 209);
+  ctx.strokeStyle = "#7990a8";
+  ctx.beginPath();
+  ctx.moveTo(x(tick), 10);
+  ctx.lineTo(x(tick), 188);
+  ctx.stroke();
+  $("marker").replaceChildren();
+  const label = document.createElement("b");
+  label.textContent = "Tick " + fmt(tick);
+  $("marker").append(label);
+  keys.forEach((key, i) => {
+    const points = data.curves[key];
+    ctx.strokeStyle = ctx.fillStyle = colors[i];
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    points.forEach((v, j) => ctx.lineTo(x(60 * j), y(v)));
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(x(tick), y(points[at]), 3, 0, Math.PI * 2);
+    ctx.fill();
+    const tag = document.createElement("span");
+    tag.style.color = colors[i];
+    tag.textContent = names[i] + " " + fmt(points[at]);
+    $("marker").append(tag);
+  });
+}
+$("point").oninput = chart;
+chart();
+
+const g = $("sky").getContext("2d");
+g.scale(2, 2);
+let flight, tracks, tick = 0, running = false, frame = 0, last = 0;
+function rockAt(track, time) {
+  // A respawn replaces the old rock on that tick. Fold the displacement
+  // from this spawn between the side walls, including negative drifts.
+  let low = 0, high = track.length;
+  while (high > low + 1) {
+    const mid = (low + high) >> 1;
+    if (track[mid][0] > time) high = mid;
+    else low = mid;
+  }
+  const [start, , x, y, vx, vy] = track[low];
+  const dt = time - start;
+  const offset = ((x + vx * dt - 12) % 832 + 832) % 832;
+  return [428 - Math.abs(offset - 416), y + vy * dt];
+}
+
+function draw() {
+  const left = 240 - Math.abs(tick * 3 % 480 - 240);
+  g.fillStyle = "#060f1c";
+  g.fillRect(0, 0, 440, 320);
+  g.fillStyle = "#354a62";
+  for (let i = 0; i < 104; i++) g.fillRect(i * 281 % 440, i * 137 % 320, 1, 1);
+  g.fillStyle = "#243f5a";
+  g.fillRect(left, 0, 200, 180);
+  g.fillStyle = "#b2cfe0";
+  g.font = "10px system-ui";
+  g.fillText("FOG", left + 9, 16);
+  for (const track of tracks) {
+    const [x, y] = rockAt(track, tick);
+    const hidden = x >= left && x < left + 200 && y < 180;
+    if (y < 0 || y >= 320 || (hidden && !$("reveal").checked)) continue;
+    g.fillStyle = hidden ? "#69849e" : "#dbe3eb";
+    g.beginPath();
+    g.arc(x, y, 12, 0, Math.PI * 2);
+    g.fill();
+    g.fillStyle = hidden ? "#385369" : "#8198ae";
+    g.beginPath();
+    g.arc(x + 3, y - 2, 4, 0, Math.PI * 2);
+    g.fill();
+  }
+  const px = t => 5 * (t ? flight.path[t - 1] : 39);
+  const x = px(tick);
+  const hit = tick === flight.ticks && flight.collision;
+  g.strokeStyle = g.fillStyle = hit ? "#ff6f78" : colors[keys.indexOf(flight.pilot)];
+  g.lineWidth = 1.5;
+  g.beginPath();
+  for (let j = tick; j >= Math.max(0, tick - 26); j--) g.lineTo(px(j) + 25, 291 + tick - j);
+  g.stroke();
+  g.setLineDash([2, 3]);
+  g.strokeRect(x, 258, 50, 40);
+  g.setLineDash([]);
+  g.beginPath();
+  g.moveTo(x + 25, 274);
+  g.lineTo(x + 44, 304);
+  g.lineTo(x + 25, 296);
+  g.lineTo(x + 6, 304);
+  g.fill();
+  $("read").textContent = fmt(tick) + " / " + fmt(flight.ticks);
+  $("time").value = tick;
+}
+
+function pause() {
+  running = false;
+  cancelAnimationFrame(frame);
+  $("play").textContent = "Play";
+}
+function selectFlight() {
+  pause();
+  flight = data.flights[+$("flight").value];
+  tracks = Array.from({length: 12}, () => []);
+  for (const event of flight.events) tracks[event[1]].push(event);
+  tick = 0;
+  $("time").max = flight.ticks;
+  $("outcome").textContent = names[keys.indexOf(flight.pilot)] + " · " +
+    (flight.collision ? "Impact at tick " : "Cleared ") + fmt(flight.ticks);
+  draw();
+}
+function step(now) {
+  const speed = +$("rate").value;
+  const add = Math.floor((now - last) * speed / 1000);
+  if (add > 0) {
+    last += 1000 * add / speed;
+    tick = Math.min(flight.ticks, tick + add);
+    draw();
+  }
+  if (tick === flight.ticks) pause();
+  else frame = requestAnimationFrame(step);
+}
+
+data.flights.forEach((f, i) => {
+  const label = names[keys.indexOf(f.pilot)] + " · " + f.seed + " · " + fmt(f.ticks);
+  $("flight").add(new Option(label, i));
+});
+$("time").oninput = () => {
+  pause();
+  tick = +$("time").value;
+  draw();
+};
+$("reveal").onchange = draw;
+$("flight").onchange = selectFlight;
+$("jump").onclick = () => {
+  pause();
+  tick = Math.max(0, flight.ticks - 60);
+  draw();
+};
+$("play").onclick = () => {
+  if (running) return pause();
+  if (tick === flight.ticks) {
+    tick = 0;
+    draw();
+  }
+  last = performance.now();
+  running = true;
+  $("play").textContent = "Pause";
+  frame = requestAnimationFrame(step);
+};
+if (data.flights.length) selectFlight();
+else $("recordings").hidden = true;
+</script>
+</html>

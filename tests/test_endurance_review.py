@@ -1,0 +1,181 @@
+"""Run the hybrid review checks without torch, game dependencies or weights."""
+
+import json
+import sys
+import unittest
+from hashlib import sha256
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from scripts.reviews import endurance as review
+
+
+def write(root, name, obj):
+    payload = json.dumps(obj)
+    path = root / (name + ".json")
+    path.write_text(
+        json.dumps({"payload": payload, "sha256": sha256(payload.encode()).hexdigest()})
+    )
+    return path
+
+
+class ReviewTests(unittest.TestCase):
+    def setUp(self):
+        tmp = TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = root = Path(tmp.name)
+        size = patch.object(review, "SIZE", 1)
+        size.start()
+        self.addCleanup(size.stop)
+        settings = {"batch": 64, "count": 1, "start": 9, "champion": "prior"}
+        write(root, "settings", settings)
+        strategy = "16,20,10,10,45,2000@1600"
+        write(root, "frozen", dict(settings=settings, training={}, strategy=strategy))
+        record = {"ticks": 960, "warning": 4, "collision": True}
+        self.case = {
+            "seed": 100009,
+            "results": [record, record, dict(record, incumbent_steps=20)],
+            "paths": [""] * 3,
+        }
+        write(root, "batch-100009", [self.case])
+        path = write(root, "long-flights", [])
+        score = {
+            "n": 1,
+            "first": 100009,
+            "wins": 0,
+            "losses": 0,
+            "ties": 1,
+            "mean_delta": 0,
+            "interval": [0, 0],
+            "promoted": False,
+            "gates": {
+                "supported": False,
+                "lift": False,
+                "milestones": True,
+                "short_warning": True,
+            },
+        }
+        for key in review.PILOTS:
+            score[key] = {"clears": [0] * 6, "mean": 960, "late": 1, "crashes": 1}
+        score["hybrid"].update(incumbent_steps=20, total_steps=960)
+        attack = {"count": 1, "pilots": {p: {"mean": 960} for p in review.PILOTS}}
+        self.data = {
+            "settings": settings,
+            "comparison": score,
+            "validation": {"strategy": strategy},
+            "training": {"checkpoint": {}},
+            "reproduced": {"qualification": 1, "validation": 1536},
+            "stages": review.STAGES,
+            "stress": {"veil": attack, "pincer": attack},
+            "verified_long_flights": 0,
+            "long_flights_sha256": sha256(path.read_bytes()).hexdigest(),
+        }
+        self.save()
+
+    def save(self):
+        (self.root / "qualification.json").write_text(json.dumps(self.data))
+
+    def test_final_tick_collision_and_idempotent_render(self):
+        curves = review.load(self.root)["curves"]
+        self.assertEqual(curves["hybrid"][15:17], [1, 0])
+        path = review.render(self.root)
+        self.assertEqual(path, review.render(self.root))
+        self.assertNotIn("__CAMPAIGN__", path.read_text(encoding="utf-8"))
+        path.write_text("already changed")
+        with self.assertRaisesRegex(ValueError, "differs"):
+            review.render(self.root)
+
+    def test_record_edits_and_layout_substitution_are_detected(self):
+        path = self.root / "batch-100009.json"
+        path.write_text(path.read_text().replace("ticks", "steps"))
+        with self.assertRaisesRegex(ValueError, "checksum"):
+            review.load(self.root)
+        write(self.root, "batch-100009", [{"seed": 10}])
+        with self.assertRaisesRegex(ValueError, "seed"):
+            review.load(self.root)
+
+    def test_reject_changed_long_flights(self):
+        write(self.root, "long-flights", [{}])
+        with self.assertRaisesRegex(ValueError, "long-flight"):
+            review.load(self.root)
+
+    def test_reconstruct_physics_without_neural_weights(self):
+        f = {"seed": 7, "path": [39] * 12, "ticks": 12, "collision": False}
+        events = review.scene(f)
+        self.assertEqual(events, review.scene(f))
+        self.assertEqual(len(events), 12)
+        with self.assertRaisesRegex(ValueError, "collision"):
+            review.scene({**f, "collision": True})
+        with self.assertRaisesRegex(ValueError, "lane"):
+            review.scene({**f, "path": [0] * 12})
+
+    def test_gates_and_milestones_are_recounted(self):
+        score = self.data["comparison"]
+        score["hybrid"]["clears"][0] = 1
+        self.save()
+        with self.assertRaisesRegex(ValueError, "totals"):
+            review.load(self.root)
+        score["hybrid"]["clears"][0] = 0
+        score["gates"]["lift"] = True
+        self.save()
+        with self.assertRaisesRegex(ValueError, "Inconsistent"):
+            review.load(self.root)
+
+    def test_incomplete_replay_and_changed_delegation(self):
+        self.data["reproduced"]["qualification"] = 0
+        self.save()
+        with self.assertRaisesRegex(ValueError, "Incomplete"):
+            review.load(self.root)
+        self.data["reproduced"]["qualification"] = 1
+        self.save()
+        self.case["results"][2]["incumbent_steps"] = 99
+        write(self.root, "batch-100009", [self.case])
+        with self.assertRaisesRegex(ValueError, "Inconsistent"):
+            review.load(self.root)
+
+    def test_full_export_required_for_promotion(self):
+        score = self.data["comparison"]
+        score.update(promoted=True, wins=1, ties=0, mean_delta=100, interval=[100, 100])
+        score["hybrid"].update(mean=1060, total_steps=1060, clears=[1] + [0] * 5)
+        score["gates"].update(supported=True, lift=True)
+        self.case["results"][2]["ticks"] = 1060
+        write(self.root, "batch-100009", [self.case])
+        digest = {"sha256": sha256(b"fixture").hexdigest()}
+        self.data["training"]["checkpoint"] = digest
+        write(
+            self.root,
+            "frozen",
+            dict(
+                settings=self.data["settings"], training=digest, **self.data["validation"]
+            ),
+        )
+        self.save()
+        with self.assertRaises(FileNotFoundError):
+            review.load(self.root)
+        bundle = self.root / "endurance-champion"
+        bundle.mkdir()
+        manifest = {
+            "schema": 3,
+            "previous": "prior",
+            "strategy": self.data["validation"]["strategy"],
+            "qualification_sha256": sha256(
+                (self.root / "qualification.json").read_bytes()
+            ).hexdigest(),
+            "decision": {"champion": "hybrid", "gates": score["gates"]},
+            "risk": [digest, digest],
+            "forecast": digest,
+            "selector": digest,
+        }
+        (bundle / "champion.json").write_text(json.dumps(manifest))
+        for name in ("risk-1", "risk-2", "selector", "emergence"):
+            (bundle / (name + ".pth")).write_bytes(b"fixture")
+        self.assertTrue(review.load(self.root)["comparison"]["promoted"])
+        (bundle / "selector.pth").write_bytes(b"changed")
+        with self.assertRaisesRegex(ValueError, "selector"):
+            review.load(self.root)
+
+
+if __name__ == "__main__":
+    unittest.main()

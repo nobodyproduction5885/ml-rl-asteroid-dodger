@@ -922,3 +922,73 @@ original Python simulator. The private run contains `qualification.json`,
 hybrid receives a new self-contained schema 3 bundle compatible with
 `scripts.endurance_champion.load` and `scripts.adaptive_lab.fly`. The
 predecessor and default game settings stay unchanged.
+
+### First hybrid comparison
+
+This table reports the initial scoring pass at `8f8fcd04`. The seed
+block 1200001 through 1325000 has been used. Reserve a new block for
+future selection and qualification. Validation froze the profile
+`16,20,10,10,45,2000@1600` before the first independent layout.
+The incumbent handled 32.79% of hybrid decisions. Both strategies
+contributed on every ordinary test flight.
+
+| Measure on seeds 1300001 through 1325000 | Safe routes | Incumbent selector | Hybrid |
+| --- | ---: | ---: | ---: |
+| Mean ticks | 1,550.88 | 1,686.98 | 1,882.45 |
+| Survived 960 | 13,428 | 14,120 | 15,117 |
+| Survived 1,920 | 7,233 | 7,962 | 9,048 |
+| Survived 3,840 | 2,062 | 2,554 | 3,187 |
+| Survived 7,680 | 181 | 274 | 387 |
+| Survived 15,360 | 0 | 3 | 11 |
+| Survived 30,720 | 0 | 0 | 0 |
+| Short-warning collisions | 15,876 | 14,471 | 13,588 |
+
+The hybrid gained 195.47 mean ticks (+11.59%). Its longest flight ended
+on tick 23,414 at seed 1302349. The incidence of short-warning crashes
+declined by 3.532 percentage points. On 5,539 pairs only the incumbent
+had a short-warning crash. On 4,656 only the hybrid did. The two-sided
+exact paired test gives p = 2.32 × 10⁻¹⁸ for that secondary outcome.
+
+| Independent challenge | Selector mean | Hybrid mean | Selector short warnings | Hybrid short warnings |
+| --- | ---: | ---: | ---: | ---: |
+| Veil | 717.46 | 768.54 | 689 | 636 |
+| Pincer | 864.63 | 1,039.22 | 610 | 520 |
+
+Each family used 1,024 paired layouts and a 2,048-tick cap. These
+comparisons describe the complete pilot. An additional exploratory
+comparison with switching disabled used separate seeds starting at
+1210001 (Veil), 1212001 (ordinary) and 1214001 (Pincer). On those
+1,024 pairs per family, all three paired 95% intervals for the effect
+of switching on mean survival included zero. The main comparison alone
+cannot separate the effect of the new training from strategy selection.
+
+These counts come from the scored batches. They do not certify that
+replay or local registration finished. The completed run records its
+paired bootstrap interval, promotion checks and replay counts in
+`qualification.json`. Keeping the original files allows a repeat with
+`--resume RUN` without selecting another profile.
+
+### Offline flight review
+
+Use the completed private run directory. The review runs with the
+Python standard library and never loads a model into a neural network.
+
+```sh
+python -I -B -S tests/test_endurance_review.py
+python -I -B -S scripts/reviews/endurance.py --run RUN
+```
+
+Open the printed `Hybrid-Endurance.html` file locally. Move the first
+slider to read the three survival counts at 60-tick intervals. Select any
+flight that passed 15,360 ticks, seek to the last 60 ticks, or reveal
+hidden rocks. That switch only changes playback. The dotted box shows
+the strict boundaries used for asteroid centers in the collision test.
+
+The reader checks the frozen choice, replay counts, batch checksums and
+seed order. It recounts means, short warnings, milestones, paired outcomes
+and handoffs. It verifies the trajectory hashes and reconstructs each
+long flight from its seed to check movement and impact timing. A promotion
+also requires the matching local manifest and four weight files. The
+confidence interval and stress summaries come from the runner. Repeating
+the neural evaluation still requires the original campaign environment.
+Generated reviews belong beside the private evidence, outside this repository.

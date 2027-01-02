@@ -70,6 +70,17 @@ adds a separate Rust evaluator and a local champion registry. The
 qualification command requires CUDA and a native Rust toolchain.
 The original Python experiments work without Rust.
 
+[Predictive escape](DODGE_LAB.md#predictive-escape) trains a forecast
+of obscured crossings and two attack distributions against the selector.
+Its 10,000 independent test cases are now historical data.
+
+[Hybrid Endurance](DODGE_LAB.md#hybrid-endurance) switches between
+the incumbent selector and a planner trained on fog emergence. It
+scores 25,000 new ordinary layouts up to 30,720 ticks. Separate attack
+tests can expose weaknesses but cannot promote a pilot. The local
+[offline review](DODGE_LAB.md#offline-flight-review) checks saved evidence.
+Only the campaign runner can replay the models and register the result.
+
 Start with the [source instructions](../README.md) and the [example or implementation](../examples/evaluate_no_render.py). Compare the observed result with the expected behavior before relying on it.
 
 Run `python scripts/check-public-source.py` with Python 3.10 or later for an offline link and inventory check. It does not install dependencies, start a service or validate application behavior.
@@ -94,6 +105,9 @@ The status labels below come from source or project notes. A TODO records an ide
 - [`tests/test_adaptive_lab.py`](../tests/test_adaptive_lab.py)
 - [`tests/test_escape_lab.py`](../tests/test_escape_lab.py)
 - [`tests/test_qualification.py`](../tests/test_qualification.py)
+- [`tests/test_predictive_lab.py`](../tests/test_predictive_lab.py)
+- [`tests/test_hybrid_lab.py`](../tests/test_hybrid_lab.py)
+- [`tests/test_endurance_review.py`](../tests/test_endurance_review.py)
 - [`tests/test_adversarial_components.py`](../tests/test_adversarial_components.py)
 - [`tests/test_agents.py`](../tests/test_agents.py)
 - [`tests/test_cli.py`](../tests/test_cli.py)
