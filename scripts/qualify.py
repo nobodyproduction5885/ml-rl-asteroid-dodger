@@ -25,6 +25,8 @@ BATCH = 32
 N = 5
 SIZES = (100, 500, 2000)
 DRAW = struct.Struct("<hhbb")
+LANE_BYTE = bytes(i & 127 for i in range(256))
+DELEGATED = bytes(i >> 7 for i in range(256))
 
 
 class Stream:
@@ -85,7 +87,16 @@ def batch(
         from scripts.blackout import parse
 
         for strategy in strategies:
-            parse(strategy)
+            if "@" in strategy:
+                from scripts.emergence import policy_parts
+
+                if len(players) != 1:
+                    raise ValueError("Hybrid needs exactly one incumbent")
+                policy_parts(strategy)
+            else:
+                parse(strategy)
+    hybrid = {i for i, name in enumerate(strategies, 1 + len(players)) if "@" in name}
+    delegated = {s: {i: 0 for i in hybrid} for s in seeds}
     count = len(players) + len(strategies)
     cmd = [
         str(engine),
@@ -138,7 +149,7 @@ def batch(
                 values = torch.cat(fields, dim=2).cpu().numpy()
                 if not np.isfinite(values).all():
                     raise ValueError("Non-finite recurrent prediction")
-                stdin.write(values.tobytes())
+                stdin.write(memoryview(values).cast("B"))
                 stdin.flush()
                 if not count:
                     continue
@@ -147,12 +158,18 @@ def batch(
                     warnings = struct.unpack(
                         f"<{count+1}I", read(stdout, 4 * (count + 1))
                     )
-                    for path in paths[s]:
-                        path.extend(read(stdout, BLOCK).rstrip(b"\xff"))
+                    for j, path in enumerate(paths[s]):
+                        lanes = read(stdout, BLOCK).rstrip(b"\xff")
+                        if j in hybrid:
+                            delegated[s][j] += lanes.translate(DELEGATED).count(1)
+                            lanes = lanes.translate(LANE_BYTE)
+                        path.extend(lanes)
                     outcomes[s] = [
                         dict(ticks=len(path), warning=w, collision=bool(w))
                         for path, w in zip(paths[s], warnings)
                     ]
+                    for j in hybrid:
+                        outcomes[s][j]["incumbent_steps"] = delegated[s][j]
                     if 0 in warnings:
                         keep.append(i)
                 if not keep:

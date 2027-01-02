@@ -8,10 +8,15 @@ pub(super) struct Profile {
     window: usize,
     wall: i32,
     cap: i32,
+    min_spread: Option<u32>,
 }
 
 impl Profile {
     pub(super) fn parse(s: &str) -> Self {
+        let (s, min_spread) = match s.split_once('@') {
+            Some((profile, threshold)) => (profile, Some(threshold.parse().unwrap())),
+            None => (s, None),
+        };
         let fields: Vec<_> = s.split(',').map(|v| v.parse::<usize>().unwrap()).collect();
         let [depth, exposure, margin, window, wall, cap] = fields[..] else {
             panic!("Invalid strategy")
@@ -31,7 +36,20 @@ impl Profile {
             window,
             wall: wall as i32,
             cap: cap as i32,
+            min_spread,
         }
+    }
+
+    // In flat risk fields no lane has a meaningful advantage. The
+    // incumbent still plans from this ship's own lane and visible tracks.
+    pub(super) fn use_incumbent(&self, x: usize, risk: &[f32]) -> bool {
+        let Some(threshold) = self.min_spread else {
+            return false;
+        };
+        let local = &risk[x.saturating_sub(self.depth)..=(x + self.depth).min(LANES - 1)];
+        let lo = local.iter().copied().fold(1., f32::min);
+        let hi = local.iter().copied().fold(0., f32::max);
+        (hi - lo) * 10000. < threshold as f32
     }
 
     pub(super) fn choose(&self, x: usize, masks: &Masks, risk: &[f32]) -> usize {

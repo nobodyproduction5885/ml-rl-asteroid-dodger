@@ -842,3 +842,83 @@ crashed later on those flights and earlier on the other three historical
 cases. It also averaged 455 ticks against Veil compared with 503 for the
 selector. The selector retained the title because short-warning collisions
 increased by 222. These results describe a simulator experiment.
+
+## Hybrid Endurance
+
+Use the original selector bundle (`CHAMPION`), the matching schema 10
+pilot directory (`ESCAPE`) and the completed predictive run (`PREDICTIVE`).
+The predictive run supplies its trained forecast and two frozen attack
+distributions even though it failed promotion. Keep these directories
+outside the checkout. The runner requires Rust and CUDA PyTorch.
+
+```sh
+python -I -B scripts/hybrid_lab.py --champion CHAMPION --previous ESCAPE --source PREDICTIVE --seed 1200001
+```
+
+Use `--output PARENT` to choose the private results directory. To resume,
+repeat the command with `--resume RUN` using the same inputs, code, device
+and software versions. Reusing the seed reproduces the comparison. Reserve
+a disjoint block of 125,000 seeds for each future independent comparison.
+
+### Learning from fog emergence
+
+The GRU starts from the predictive weights. It receives the original
+14 sensor features and estimates which lanes a new rock could cross in
+the next 20 ticks with at most eight ticks between first sight and impact.
+The label uses the first visible position and velocity. A crossing can
+label only decisions made before that sighting. The training sequences
+include 20 extra observation frames to finish labeling the last decisions.
+
+Training starts at seed 1100001. Every third sequence comes from the
+previously trained Veil generator. There are 256 ordinary and 128 Veil
+sequences of 512 labeled steps. Training runs 24 epochs on the GPU, with
+horizontal reflection on alternate epochs. Both the incumbent selector
+and its two original GRUs stay frozen.
+
+### Switching strategies
+
+At each decision, measure the difference between the highest and lowest
+forecast probabilities within one target horizon of the ship, clipped to
+the arena. Below the switching threshold the incumbent chooses from its
+current lane. Otherwise the forecast steers the predictive planner. Both
+experts retain their observation histories through handoffs. The threshold
+after `@` in a profile is measured in basis points, so `@1600` requires a
+spread of 0.16 to activate predictive escape. The native evaluator records
+the number of decisions delegated to the incumbent separately from the
+lane sequence.
+
+| Offset from the seed | Layouts | Tick cap | Purpose |
+| --- | ---: | ---: | --- |
+| 0 | 1,024 | 30,720 | Ordinary validation |
+| 2,000 | 512 | 2,048 | Veil validation |
+| 4,000 | 1,024 | 2,048 | Independent Veil challenge |
+| 6,000 | 1,024 | 2,048 | Independent Pincer challenge |
+| 100,000 | 25,000 | 30,720 | Independent qualification |
+
+Of eight profiles, prefer those with fewer short-warning crashes than
+the incumbent on ordinary validation and no increase on Veil validation.
+If none passes both checks, prefer those that pass the ordinary check
+alone. If that set is empty, rank all eight. Within the eligible set,
+maximize the sum of the ratios of mean survival to incumbent mean
+survival in each suite. Resolve ties by profile order. Freeze the chosen
+profile and checkpoint before opening the qualification layouts.
+
+### Scoring and replay
+
+Only the 25,000 ordinary paired layouts can change the champion. Compare
+against the incumbent selector. Safe routes remains a fixed control.
+Bootstrap the paired difference in survival through 30,720 ticks by
+resampling whole layouts 10,000 times. The 95% interval must be positive,
+the mean gain must exceed 5%, and the challenger must maintain every
+milestone count through 30,720 without increasing short-warning crashes.
+A collision on the last tick still fails that milestone.
+
+The two workers evaluate independent groups of at most 64 layouts. After
+reloading the checkpoints, the runner checks every validation and
+qualification result, including lane digests and delegation counts. It
+also checks every qualification flight that passed 15,360 ticks in the
+original Python simulator. The private run contains `qualification.json`,
+`long-flights.json`, the checkpoint, settings and batch records. A passing
+hybrid receives a new self-contained schema 3 bundle compatible with
+`scripts.endurance_champion.load` and `scripts.adaptive_lab.fly`. The
+predecessor and default game settings stay unchanged.

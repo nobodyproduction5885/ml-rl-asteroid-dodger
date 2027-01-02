@@ -489,16 +489,25 @@ fn main() {
                         continue;
                     }
                     let x = game.lanes[k];
+                    let mut delegated = false;
                     let a = if k == 0 {
                         route(x, f, 0.)
                     } else if k > selectors {
-                        strategies[k - selectors - 1].choose(x, &f.masks, predictions[i])
+                        let pilot = &strategies[k - selectors - 1];
+                        if pilot.use_incumbent(x, predictions[i]) {
+                            delegated = true;
+                            select(&options(x, f, profile), &weights[..1730])
+                        } else {
+                            pilot.choose(x, &f.masks, predictions[i])
+                        }
                     } else {
                         select(&options(x, f, profile), &weights[(k - 1) * 1730..k * 1730])
                     };
                     let next = targets(x)[a];
                     game.lanes[k] = next;
-                    paths[k * BLOCK + i] = next as u8;
+                    // Lanes are 0..78. The high bit records delegation and
+                    // cannot turn any valid lane into the 255 padding byte.
+                    paths[k * BLOCK + i] = next as u8 | ((delegated as u8) << 7);
                     if let Some(lead) = f.hit(next) {
                         game.warnings[k] = lead;
                     }

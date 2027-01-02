@@ -77,6 +77,12 @@ new recurrent forecast on NVIDIA hardware and two encounter generators
 against the existing selector. A frozen challenger and both controls fly
 10,000 new Endurance layouts twice, with every route checked on replay.
 
+[Hybrid Endurance](docs/DODGE_LAB.md#hybrid-endurance) trains on ordinary
+flights and attacks emerging from fog. The pilot switches between the
+incumbent selector and predictive escape as the risk changes. Both controls
+and the frozen hybrid fly the same 25,000 fresh layouts through 30,720
+ticks. The runner verifies every path before registering a winner locally.
+
 ## Try a small example
 
 Start with [`examples/evaluate_no_render.py`](examples/evaluate_no_render.py).
