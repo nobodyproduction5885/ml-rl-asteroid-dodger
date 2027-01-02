@@ -655,3 +655,74 @@ the impact tick. A missing path means even complete hindsight could
 not avoid an impact by that time from the original start. A path
 does not prove the pilot had enough information to follow it.
 Neither the search nor the hidden positions enter the policy input.
+
+## Endurance qualification
+
+Use a CUDA PyTorch environment and a Rust compiler with its native linker.
+The Rust program uses only the standard library. Start with a trusted
+adaptive run (schema 9) and a completed escape pilot from that same
+run (schema 10) that includes at least one short-warning collision.
+
+```sh
+python -I -B scripts/endurance_champion.py --source ../dodge-reviews/dodge-A --previous ../dodge-reviews/dodge-B --seed 910001
+```
+
+All gameplay is automated. Keep the printed run directory private.
+Use `--output` for a different external parent. A new experiment needs
+a fresh block of 6,000 seeds. Reusing seeds repeats an experiment.
+
+| Offset from the seed | Layouts | Use |
+| --- | ---: | --- |
+| 0 | 512 | Safe routes training trajectories |
+| 1,000 | 100 | Choose one of five initializations by mean survival |
+| 2,000 | 100 | First independent comparison |
+| 3,000 | 500 | Second independent comparison |
+| 4,000 | 2,000 | Final qualification and promotion decision |
+
+The pilot's earlier failures are now training data. Replay follows each
+recorded path through impact and checks the warning time. Fresh training
+flights use up to 1,952 decisions and reserve 96 more frames for labeling.
+Sample every decision in the final 96 ticks of crashes with at most eight
+ticks of warning, every third decision there for other crashes, and every
+twelfth decision elsewhere. Only disagreements produce samples. Score
+each expert over the next 96 steps from the same position. The label is
+the difference in safe steps relative to Safe routes divided by 96.
+
+Five independently seeded networks share the examples. Batched matrix
+operations keep their weights and optimizer state separate. Training uses
+100 full-batch Adam updates. Timings and peak GPU memory in the candidate
+records cover the shared training operation and should not be added.
+
+Python supplies the original random draws. The Rust evaluator streams
+up to 32 layouts at once in blocks of 512 ticks. The two forward GRUs
+carry separate state for each active layout across block boundaries.
+Only visible contacts and inferred tracks inform the forecast. The
+engine uses actual asteroid positions for scoring. It checks the planner
+against saved paths and both policies against Python before evaluation.
+Floating-point differences between implementations can change close
+decisions. Use a fixed environment and batch size for reproduction.
+
+### Choosing a champion
+
+The first two cohorts are descriptive. Never retune between cohorts.
+Only the final 2,000 paired layouts determine eligibility. Resample
+whole layout pairs 10,000 times for a two-sided 95% percentile interval
+on the mean change in survival through 15,360 ticks. The interval must
+lie above zero and the observed mean must improve by more than 5%.
+Require at least as many clears at each of 960, 1,920, 3,840, 7,680
+and 15,360 ticks and no increase in short-warning impacts. These last
+checks are safeguards, not separate claims of statistical significance.
+
+The runner keeps all five weight files, individual paired outcomes and
+`qualification.json`. It reloads the frozen checkpoints, replays validation
+and all three comparisons, and verifies the decision. The resulting
+`endurance-champion` directory includes a manifest and the required
+weights. On a failed gate its policy stays Safe routes. Earlier runs,
+the deterministic benchmark and game defaults remain unchanged.
+Load a verified directory with `scripts.endurance_champion.load(path)`
+to obtain the models and policy for `scripts.adaptive_lab.fly`.
+
+For interrupted qualification, repeat the same source, previous run and
+seed arguments with `scripts/qualify.py --resume RUN`. For verification
+alone use `scripts/endurance_champion.py --source SOURCE --run RUN`.
+Keep the original code, software versions, device and inputs together.

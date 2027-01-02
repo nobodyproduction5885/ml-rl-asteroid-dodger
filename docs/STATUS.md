@@ -63,7 +63,12 @@ The report keeps the unweighted planner as the reference.
 adds explicit CUDA verification for recurrent and selector training.
 The experimental selector must preserve the longest known escape.
 Automated paired flights extend the benchmark to 15,360 ticks.
-The historical planner remains the reference pending independent qualification.
+The historical planner remains the deterministic reference.
+
+[Endurance qualification](DODGE_LAB.md#endurance-qualification)
+adds a separate Rust evaluator and a local champion registry. The
+qualification command requires CUDA and a native Rust toolchain.
+The original Python experiments work without Rust.
 
 Start with the [source instructions](../README.md) and the [example or implementation](../examples/evaluate_no_render.py). Compare the observed result with the expected behavior before relying on it.
 
@@ -88,6 +93,7 @@ The status labels below come from source or project notes. A TODO records an ide
 - [`tests/test_memory_lab.py`](../tests/test_memory_lab.py)
 - [`tests/test_adaptive_lab.py`](../tests/test_adaptive_lab.py)
 - [`tests/test_escape_lab.py`](../tests/test_escape_lab.py)
+- [`tests/test_qualification.py`](../tests/test_qualification.py)
 - [`tests/test_adversarial_components.py`](../tests/test_adversarial_components.py)
 - [`tests/test_agents.py`](../tests/test_agents.py)
 - [`tests/test_cli.py`](../tests/test_cli.py)

@@ -65,6 +65,12 @@ or escape lab to require NVIDIA training. Run
 `python -I -B scripts/benchmark_training.py` to time both devices
 and verify that repeated training reproduces the weights.
 
+[Endurance qualification](docs/DODGE_LAB.md#endurance-qualification)
+trains five selectors together on NVIDIA hardware. A headless Rust
+simulator compares the frozen validation winner with Safe routes on
+100, 500 and 2,000 separate layouts. Replay verifies the results
+before the experiment saves a local champion.
+
 ## Try a small example
 
 Start with [`examples/evaluate_no_render.py`](examples/evaluate_no_render.py).
