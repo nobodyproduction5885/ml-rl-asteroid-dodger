@@ -53,6 +53,11 @@ previously seen rocks through fog and learns where unseen rocks could
 cross the ship. The comparison includes a tracker alone, a route
 planner and the same recurrent network with its memory reset each tick.
 
+[Adaptive risk and extended survival](docs/DODGE_LAB.md#adaptive-risk-and-extended-survival)
+replays the planner's final decisions from two memory experiments.
+It tunes how much to trust their predictions and compares four
+pilots on new flights lasting up to 7,680 ticks.
+
 ## Try a small example
 
 Start with [`examples/evaluate_no_render.py`](examples/evaluate_no_render.py).

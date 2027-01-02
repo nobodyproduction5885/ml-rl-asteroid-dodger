@@ -54,6 +54,11 @@ velocity between wall reflections. The network estimates the risk of
 newly discovered rocks. A low prediction error does not guarantee a
 higher survival rate. Compare flight outcomes separately.
 
+[Adaptive risk](DODGE_LAB.md#adaptive-risk-and-extended-survival)
+uses previous Endurance outcomes for tuning. Only fresh flights count
+as test evidence. Each survival milestone is part of a longer flight.
+The report keeps the unweighted planner as the reference.
+
 Start with the [source instructions](../README.md) and the [example or implementation](../examples/evaluate_no_render.py). Compare the observed result with the expected behavior before relying on it.
 
 Run `python scripts/check-public-source.py` with Python 3.10 or later for an offline link and inventory check. It does not install dependencies, start a service or validate application behavior.
@@ -75,6 +80,7 @@ The status labels below come from source or project notes. A TODO records an ide
 - [`tests/test_deep_flight.py`](../tests/test_deep_flight.py)
 - [`tests/test_motion_lab.py`](../tests/test_motion_lab.py)
 - [`tests/test_memory_lab.py`](../tests/test_memory_lab.py)
+- [`tests/test_adaptive_lab.py`](../tests/test_adaptive_lab.py)
 - [`tests/test_adversarial_components.py`](../tests/test_adversarial_components.py)
 - [`tests/test_agents.py`](../tests/test_agents.py)
 - [`tests/test_cli.py`](../tests/test_cli.py)

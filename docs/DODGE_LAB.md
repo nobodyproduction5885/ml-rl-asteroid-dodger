@@ -499,3 +499,72 @@ Lower is better. The score averages over lanes and time, so nearby
 measurements are correlated. Compare Memory GRU with Reset GRU for
 the effect of remembering history, and with Safe routes for the effect
 of adding learned risk to the planner.
+
+## Adaptive risk and extended survival
+
+Use two completed memory runs with different initialization seeds,
+distinct checkpoints and disjoint test layouts. Keep each run's
+`results.json` and verified checkpoint together. For example, generate
+the two source directories using the memory command with seeds 620001
+and 621001. Substitute their paths below.
+
+```sh
+python -I -B scripts/adaptive_lab.py --sources ../dodge-reviews/dodge-A ../dodge-reviews/dodge-B
+```
+
+The command runs its tests and all flights headlessly. It copies and
+checks the two frozen GRU checkpoints, tunes risk weighting and saves
+an offline report outside the checkout. Use trusted local sources.
+Keep the two original directories to reproduce the tuning pass.
+
+### What changes each tick
+
+| Pilot | Decision rule |
+| --- | --- |
+| Straight forecast | Original deterministic benchmark using visible contacts |
+| Safe routes | Tracked rocks, 26-tick search and clearance preference |
+| Full risk | Safe routes with the mean predicted lane risk at full weight |
+| Adaptive risk | Same planner with a bounded weight recalculated each tick |
+
+The GRUs and tracker receive a shared stream of visible contacts and fog
+positions. Each pilot controls a separate ship. The simulator checks
+that their observations match. Only inspection and scoring use hidden
+positions. The planner still filters for reachable destinations with
+a safe continuation whenever one exists.
+
+Across lanes within 12 steps of the ship, measure the range of mean
+risk and the mean absolute difference between the two models. A spread
+of at most 0.01 disables the learned term. Otherwise the confidence
+factor is the spread divided by the spread plus 0.04 plus twice the
+disagreement. This is a heuristic. Multiply confidence by the chosen
+gain and cap it so the cost difference between lanes due to learned
+risk cannot exceed the chosen cap. Finally scale by the fraction of
+13 possible positions reachable after six ticks of known threats.
+
+### Replay and selection
+
+1. Rebuild each source Safe routes flight from its seed. Restore the
+   tracker and both neural states by running the original opening.
+   Check the entire baseline trajectory and score against the record.
+2. Starting 48 decisions before collision or timeout, try nine gain
+   and cap pairs. Continue each branch until collision or tick 960.
+   A rescue requires clearing the flight. Penalize each lost original
+   clear twice as much as a rescue earns. Break ties by mean survival.
+3. Run the best three settings from tick zero on 24 separate layouts.
+   Select by the sum of clears at 960 and 1,920 ticks, then mean survival
+   through 1,920, then replay rank. Test scores cannot affect selection.
+4. Compare the selected challenger against all controls on 50 new
+   layouts. The default validation block begins at 710001 and testing
+   begins 100 seeds later. Use `--size` from 1 to 100 and increase
+   `--seed` by 1000 for a fresh block.
+
+The original 100 Endurance flights are now development data. New
+flights run until impact or tick 7,680. Count clears at 960, 1,920,
+3,840 and 7,680 on the same paths. An impact on the milestone tick
+is a loss. Average survival at each milestone is capped at that tick.
+The milestones are correlated. The tables distinguish checkpoint
+survival from finishing the entire challenge.
+
+To keep long replays small, the report stores ship positions, initial
+rock velocities and respawn events. Its viewer reconstructs reflected
+paths locally. The source champions remain unchanged.

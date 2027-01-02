@@ -88,8 +88,10 @@ const $ = id => document.getElementById(id);
 const data = JSON.parse($("data").textContent);
 const {scores, ranking, arena, holdout, tuning, cases} = data;
 const memory = data.schema === 8;
-const motion = data.schema === 7 || memory;
-const motionNames = memory ? {baseline:"Straight forecast",frozen:"Frozen network",tracked:"Tracked forecast",route:"Safe routes",reset:"Reset GRU",selected:"Memory GRU"} : {baseline:"Straight forecast",frozen:"Frozen network",selected:"Motion network"};
+const adaptive = data.schema === 9;
+const motion = data.schema === 7 || memory || adaptive;
+const motionNames = adaptive ? {baseline:"Safe routes",straight:"Straight forecast",fixed:"Full risk",selected:"Adaptive risk"} :
+  memory ? {baseline:"Straight forecast",frozen:"Frozen network",tracked:"Tracked forecast",route:"Safe routes",reset:"Reset GRU",selected:"Memory GRU"} : {baseline:"Straight forecast",frozen:"Frozen network",selected:"Motion network"};
 const deep = data.schema === 6;
 const replay = data.schema === 5 || deep;
 const curriculum = data.schema === 4;
@@ -99,7 +101,28 @@ const span = a => a[0] + "–" + a[a.length-1];
 $("seeds").textContent = "Test seeds " + span(holdout);
 if (motion) {
   $("headline").textContent = "How long can the pilots survive?";
-  $("policy").textContent = "All pilots see the same contacts. Crosswind adds diagonal motion. Fog hides a moving part of that field. Endurance repeats Fog for three times as long. Validation selected " + data.candidate.file + ".";
+  if (adaptive) {
+    $("headline").textContent = "Can learned risk extend survival?";
+    const tune = data.tuning, profile = tune.profiles[tune.choice];
+    $("policy").textContent = "Each pilot flies until impact or 7,680 ticks. The adaptive pilot reduces the weight of learned risk when the models disagree or escape options narrow. Selected gain " + profile.gain + ", maximum cost difference " + profile.cap + ".";
+    $("campaign").hidden = false;
+    $("campaign").querySelector("summary").textContent = "Failure replay and validation";
+    const head = $("models").parentElement.tHead.rows[0];
+    head.replaceChildren();
+    for(const title of ["Gain","Cap","Rescued","Lost","960 ticks","1,920 ticks","Selected"]) {
+      const th=document.createElement("th");
+      th.textContent=title;
+      head.append(th);
+    }
+    for(const [key,p] of Object.entries(tune.profiles)) {
+      const r = tune.replay[key], v = tune.validation[key];
+      row("models",[p.gain,p.cap,r.saved,r.lost,...(v?v.map(s=>s.clears+"/"+s.episodes):["-","-"]),key===tune.choice?"Yes":""]);
+    }
+    const prior = tune.replay.baseline;
+    $("selection").textContent = "Replayed " + (prior.episodes-prior.clears) + " crashes and " + prior.clears + " clears. Rescued and lost compare the last 48 decisions with Safe routes. Only three settings advanced to fresh validation flights.";
+  } else {
+    $("policy").textContent = "All pilots see the same contacts. Crosswind adds diagonal motion. Fog hides a moving part of that field. Endurance repeats Fog for three times as long. Validation selected " + data.candidate.file + ".";
+  }
   $("leftLabel").textContent = motionNames.baseline;
   $("rightLabel").hidden = true;
   $("controller").replaceChildren(...Object.keys(motionNames).slice(1).reverse().map(k=>new Option(motionNames[k],k)));
@@ -123,14 +146,15 @@ if (motion) {
   $("patterns").hidden = false;
   const head = $("patternRows").parentElement.tHead.rows[0];
   head.replaceChildren();
-  for (const label of ["Pattern","Limit",...Object.values(motionNames)]) {
+  for (const label of [...(adaptive?["Ticks"]:["Pattern","Limit"]),...Object.values(motionNames)]) {
     const th = document.createElement("th");
     th.textContent = label;
     head.append(th);
   }
   $("patterns").querySelector("summary").textContent = "Clears and average survival in ticks";
-  for (const [pattern,group] of Object.entries(data.by_pattern)) {
-    row("patternRows",[pattern,data.limits[pattern],...Object.keys(motionNames).map(k=>{
+  if (adaptive) $("patterns").querySelector("summary").textContent = "Survival milestones and mean ticks on the same flights";
+  for (const [pattern,group] of Object.entries(adaptive?data.stages:data.by_pattern)) {
+    row("patternRows",[pattern,...(adaptive?[]:[data.limits[pattern]]),...Object.keys(motionNames).map(k=>{
       const v = group[k];
       return v.clears+"/"+v.episodes+" ("+v.ticks+")";
     })]);
@@ -330,12 +354,32 @@ function start() {
     if(time.value===time.max) pause();
   },+$("speed").value);
 }
+// Initial states and respawns are enough to reconstruct the shared flight.
+function expandTrack(events, limit) {
+  const rocks=[], frames=[];
+  const span=arena.width-2*arena.asteroid_radius;
+  const sweep=arena.width-data.fog.width;
+  let next=0;
+  for(let t=0;t<=limit;t++) {
+    while(next<events.length && events[next][0]===t) {
+      const e=events[next++];
+      rocks[e[1]]=e;
+    }
+    frames.push([sweep-Math.abs(t*3%(2*sweep)-sweep),...rocks.map(([start,,x,y,vx,vy])=>{
+      const dx=x-arena.asteroid_radius+(t-start)*vx;
+      const offset=(dx%(2*span)+2*span)%(2*span);
+      return [arena.asteroid_radius+span-Math.abs(offset-span),y+(t-start)*vy];
+    })]);
+  }
+  return frames;
+}
 function loadPair() {
   pause();
   const results = cases[+picker.value].results;
   pair={baseline:results.baseline,selected:results[$("controller").value]};
   if (motion) {
-    pair.track=cases[+picker.value].track;
+    const flight=cases[+picker.value];
+    pair.track=adaptive?expandTrack(flight.events,Math.max(pair.baseline.ticks,pair.selected.ticks)):flight.track;
     $("visibility").hidden=pair.track[0][0]===null;
   }
   time.max=Math.max(pair.baseline.ticks,pair.selected.ticks);
