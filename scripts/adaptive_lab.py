@@ -136,11 +136,16 @@ def fly(seed, models, policies, limit, *, original=None, record=False):
     env = motion.MotionArena("Endurance", seed)
     env.max_timesteps = limit
     stream = Sensor(models)
+    observers = {
+        k: p.begin_flight() for k, p in policies.items() if hasattr(p, "begin_flight")
+    }
     start = max(0, original["ticks"] - WINDOW) if original else 0
     prefix = [env.player_x]
     moves = 0
     for _ in range(start):
         masks, _, _ = stream.read(env.contacts, env.fog_left())
+        for observe in observers.values():
+            observe(env.player_x // deep.STEP, env.contacts, env.fog_left())
         move = memory.route(env.player_x // deep.STEP, masks)
         moves += int(move != 0)
         if env.step(move)[2]:
@@ -163,9 +168,11 @@ def fly(seed, models, policies, limit, *, original=None, record=False):
         for key, world in list(live.items()):
             if world.contacts != contacts or world.fog_left() != left:
                 raise ValueError("Mismatched observation streams")
-            move, scale = action(
-                policies[key], world.player_x // deep.STEP, observation
-            )
+            lane = world.player_x // deep.STEP
+            if key in observers:
+                move, scale = observers[key](lane, contacts, left), 0.0
+            else:
+                move, scale = action(policies[key], lane, observation)
             totals[key] += scale
             movements[key] += int(move != 0)
             _, _, done, info = world.step(move)

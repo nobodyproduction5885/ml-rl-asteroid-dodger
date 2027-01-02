@@ -2,6 +2,7 @@
 //! The Python parent owns the seeded spawn stream and recurrent CUDA inference.
 //! No hidden scene information is passed to decisions.
 use std::io::{self, Read, Write};
+mod predictive;
 const BLOCK: usize = 512;
 const LANES: usize = 79;
 const ALL: u128 = (1 << LANES) - 1;
@@ -417,10 +418,16 @@ fn main() {
     let args: Vec<_> = std::env::args().collect();
     let n: usize = args[1].parse().unwrap();
     let blocks: usize = args[2].parse().unwrap();
-    let count: usize = args[3].parse().unwrap();
+    let selectors: usize = args[3].parse().unwrap();
+    let strategies: Vec<_> = args[6..]
+        .iter()
+        .map(|s| predictive::Profile::parse(s))
+        .collect();
+    let count = selectors + strategies.len();
+    let fields = if strategies.is_empty() { 158 } else { 237 };
     let profile = (args[4].parse().unwrap(), args[5].parse().unwrap());
     let training = count == 0;
-    let weights = floats(count * 1730);
+    let weights = floats(selectors * 1730);
     let mut histories = vec![];
     if training {
         for _ in 0..n {
@@ -459,13 +466,17 @@ fn main() {
         }
         send_floats(&mut out, &inputs);
         out.flush().unwrap();
-        let values = floats(live.len() * BLOCK * 158);
-        let mut risks = values.chunks_exact(158);
+        let values = floats(live.len() * BLOCK * fields);
+        let mut risks = values.chunks_exact(fields);
         for (game, mut frames) in live.iter_mut().zip(scenes) {
+            let mut predictions = Vec::new();
             for f in &mut frames {
                 let row = risks.next().unwrap();
                 f.risk.copy_from_slice(&row[..79]);
-                f.delta.copy_from_slice(&row[79..]);
+                f.delta.copy_from_slice(&row[79..158]);
+                if fields > 158 {
+                    predictions.push(&row[158..]);
+                }
             }
             if training {
                 game.history.extend(frames);
@@ -480,6 +491,8 @@ fn main() {
                     let x = game.lanes[k];
                     let a = if k == 0 {
                         route(x, f, 0.)
+                    } else if k > selectors {
+                        strategies[k - selectors - 1].choose(x, &f.masks, predictions[i])
                     } else {
                         select(&options(x, f, profile), &weights[(k - 1) * 1730..k * 1730])
                     };

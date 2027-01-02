@@ -71,6 +71,12 @@ simulator compares the frozen validation winner with Safe routes on
 100, 500 and 2,000 separate layouts. Replay verifies the results
 before the experiment saves a local champion.
 
+[Predictive escape](docs/DODGE_LAB.md#predictive-escape) tests whether
+anticipating unseen crossings leaves enough room to turn. It trains a
+new recurrent forecast on NVIDIA hardware and two encounter generators
+against the existing selector. A frozen challenger and both controls fly
+10,000 new Endurance layouts twice, with every route checked on replay.
+
 ## Try a small example
 
 Start with [`examples/evaluate_no_render.py`](examples/evaluate_no_render.py).

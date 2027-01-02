@@ -726,3 +726,95 @@ For interrupted qualification, repeat the same source, previous run and
 seed arguments with `scripts/qualify.py --resume RUN`. For verification
 alone use `scripts/endurance_champion.py --source SOURCE --run RUN`.
 Keep the original code, software versions, device and inputs together.
+
+## Predictive escape
+
+Start with the promoted selector from the original 2,000-layout qualification
+and its matching schema 10 flight history. Keep the selector in its original
+run directory beside the qualification report. The runner needs Rust and
+the CUDA environment used for Endurance qualification.
+
+```sh
+python -I -B scripts/predictive_lab.py --champion RUN/endurance-champion --previous ESCAPE --seed 950001
+```
+
+The command trains, plays, scores and replays the experiment without a
+window. Keep the printed output directory private. Add `--resume DIRECTORY`
+to continue a run with the same inputs, software and device. Use a separate
+output directory for a new experiment. Changing the seed changes the attacks,
+validation and evaluation cohorts. The forecast training data and the
+historical failures stay fixed. Reserve a fresh block of 20,000 seeds per
+independent run.
+
+### What the pilot sees
+
+The tracker supplies only measured positions, velocities and projections of
+previously seen rocks. A 64-unit forward GRU estimates the probability that
+a rock unseen at the decision time will cross each lane 6 to 16 ticks later.
+Training uses 256 background sequences starting at seed 940001, with 512
+labeled frames each. A further 16 frames provide follow-up observations.
+Labels come from later first sightings. Alternate epochs reflect the sensors
+and labels horizontally. The two original GRUs continue feeding the frozen
+selector. Predictions never change the obstacle stream.
+
+For each decision the planner finds the longest reachable path through
+26 ticks of known motion. It intersects reachable lanes at a target time
+with lanes that still have a viable continuation. It scores the remaining
+lanes by predicted exposure, distance, wall proximity and clearance from
+crossings near arrival. It traces back a safe first step and replans after
+each observation. The six settings in each profile give the target tick,
+exposure multiplier, clearance limit in lanes, window radius in ticks,
+edge cost and maximum exposure cost. One lane of clearance offsets 100
+cost units. Exposure is the rounded probability times the multiplier
+times 100, capped at the specified maximum.
+
+### Development and evaluation
+
+The historical pilot and incumbent collided at the same time with at most
+eight ticks of warning on seeds 821008 through 821012. The ten profiles
+come from development sweeps. Only profiles that fly beyond all five
+impact times are eligible. These cases measure regression on known examples.
+They are excluded from the independent comparison.
+
+| Offset | Layouts | Purpose |
+| --- | ---: | --- |
+| 0 and 100 | 40 per family | Fit two generators against the frozen incumbent |
+| 1,000 | 512 | Select and freeze one eligible strategy |
+| 2,000 and 2,256 | 128 per family | Compare initial and trained attacks with matched seeds |
+| 3,000 | 96 | Measure forecast error under sustained fog |
+| 10,000 | 10,000 | Compare Safe routes, the incumbent and the frozen challenger |
+
+Pincer draws inward-moving groups. Veil biases a band of rocks toward
+the moving fog. Each generator searches five parameters for five rounds.
+Each round evaluates 12 distributions on eight common seeds, then fits
+the next distribution to the best three. Pincer minimizes the incumbent's
+mean survival through 1,024 ticks. Veil also rewards short-warning impacts.
+The generator cannot see the pilot during play. These altered layouts
+measure weaknesses separately from ordinary survival.
+
+On validation, prefer settings with no more short-warning crashes than
+the incumbent. Maximize mean survival within that set, falling back to
+all eligible settings if necessary. Freeze before testing. Forecast
+quality uses mean squared probability error on all lane observations
+and on the subset where the lane center has remained beneath the upper
+fog for 32 consecutive ticks or more. Lane observations within a
+layout are correlated.
+
+### Qualification and replay
+
+The primary comparison uses 10,000 paired layouts under the original
+Endurance rules. Its two-sided 95% interval resamples **whole layout
+pairs** 10,000 times. Promotion requires a positive lower bound, more than
+5% mean improvement, no loss at any survival milestone and no increase in
+short-warning crashes against the incumbent. A collision on a milestone
+tick misses the milestone. Safe routes remains a separate control.
+
+The runner reloads the weights, reproduces validation and qualification
+and compares the path digest, warning time and outcome for every pilot.
+If the challenger completes a flight, the first successful action sequence
+also runs against the original Python physics. The run keeps the private
+checkpoint, batch records, frozen settings, generator histories and
+`qualification.json`. A successful flight adds `first-clear.json`.
+Promotion adds a separate `endurance-champion` directory. Load that
+directory with `scripts.endurance_champion.load` for Python flights.
+The previous bundle and game defaults are preserved.

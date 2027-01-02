@@ -63,23 +63,44 @@ def flat(model):
 
 
 @torch.inference_mode()
-def batch(engine, seeds, models, profile, players, limit, recorded=None):
-    """Only histories of visible measurements enter the two forward GRUs."""
+def batch(
+    engine,
+    seeds,
+    models,
+    profile,
+    players,
+    limit,
+    recorded=None,
+    *,
+    forecasts=None,
+    strategies=(),
+    stream_factory=Stream,
+):
+    """All recurrent predictors consume only visible sensor histories."""
     if limit % BLOCK or not seeds or len(set(seeds)) != len(seeds):
         raise ValueError("Use distinct seeds and whole blocks")
-    count = len(players)
+    if strategies and (not players or forecasts is None):
+        raise ValueError("Predictive flights require a reference and forecast")
+    if strategies:
+        from scripts.blackout import parse
+
+        for strategy in strategies:
+            parse(strategy)
+    count = len(players) + len(strategies)
     cmd = [
         str(engine),
         str(len(seeds)),
         str(limit // BLOCK),
-        str(count),
+        str(len(players)),
         str(profile.gain),
         str(profile.cap),
+        *map(str, strategies),
     ]
     device = next(models[0].parameters()).device
     active = list(seeds)
-    streams = {s: Stream(s) for s in seeds}
+    streams = {s: stream_factory(s) for s in seeds}
     states = [None, None]
+    forecast_state = None
     paths = {s: [bytearray() for _ in range(count + 1)] for s in seeds}
     outcomes = {}
     with subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as child:
@@ -110,7 +131,11 @@ def batch(engine, seeds, models, profile, players, limit, recorded=None):
                     logits, states[i] = model(x, states[i])
                     risks.append(logits.sigmoid())
                 a, b = risks
-                values = torch.cat(((a + b) * 0.5, (a - b).abs()), dim=2).cpu().numpy()
+                fields = [(a + b) * 0.5, (a - b).abs()]
+                if strategies:
+                    prediction, forecast_state = forecasts(x, forecast_state)
+                    fields.append(prediction.sigmoid())
+                values = torch.cat(fields, dim=2).cpu().numpy()
                 if not np.isfinite(values).all():
                     raise ValueError("Non-finite recurrent prediction")
                 stdin.write(values.tobytes())
@@ -134,6 +159,8 @@ def batch(engine, seeds, models, profile, players, limit, recorded=None):
                     break
                 if len(keep) != n:
                     states = [h[:, keep, :].contiguous() for h in states]
+                    if forecast_state is not None:
+                        forecast_state = forecast_state[:, keep, :].contiguous()
                     active = [active[i] for i in keep]
             if not count:
                 for s in seeds:
@@ -241,19 +268,22 @@ def compare(rows, seed):
     )
 
 
-def decide(scores):
-    if [s["n"] for s in scores] != list(SIZES):
-        raise ValueError("Incomplete qualification")
-    last = scores[-1]
-    baseline, selected = last["planner"], last["selector"]
-    gates = dict(
-        supported=last["interval"][0] > 0,
+def promotion_gates(baseline, selected, interval):
+    return dict(
+        supported=interval[0] > 0,
         lift=selected["mean"] > 1.05 * baseline["mean"],
         milestones=all(
             a >= b for a, b in zip(selected["clears"], baseline["clears"], strict=True)
         ),
         short_warning=selected["late"] <= baseline["late"],
     )
+
+
+def decide(scores):
+    if [s["n"] for s in scores] != list(SIZES):
+        raise ValueError("Incomplete qualification")
+    last = scores[-1]
+    gates = promotion_gates(last["planner"], last["selector"], last["interval"])
     return dict(gates=gates, champion="selector" if all(gates.values()) else "safe")
 
 

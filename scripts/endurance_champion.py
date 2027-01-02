@@ -31,7 +31,7 @@ def restore(path, checkpoint):
 def load(folder):
     """Return a fresh policy for adaptive_lab.fly, with verified risk models."""
     record = json.loads((folder / "champion.json").read_bytes())
-    if record["schema"] != 1 or record["reference"] != "safe":
+    if record["schema"] not in (1, 2) or record["reference"] != "safe":
         raise ValueError("Invalid Endurance record")
     models = []
     for i in range(2):
@@ -39,6 +39,11 @@ def load(folder):
         if path.is_symlink():
             raise ValueError("Unexpected linked model")
         models.append(e.memory.restore(path, record["risk"][i]))
+    if record["schema"] == 2:
+        from scripts import blackout
+
+        model = blackout.restore(folder / "forecast.pth", record["forecast"])
+        return models, blackout.Controller(model, record["strategy"])
     if record["selector"] is None:
         return models, "safe"
     selected = restore(folder / "selector.pth", record["selector"])
