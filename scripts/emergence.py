@@ -151,3 +151,35 @@ class Hybrid:
             return blackout.choose(lane, obs[0], risk, self.settings)
 
         return choose
+
+
+class Relay:
+    """Evaluate both forecasts from a common observation history on every tick."""
+
+    def __init__(self, models, selector, prior, old_plan, forecast, strategy):
+        self.models, self.selector = models, selector
+        self.nets = (forecast, prior)
+        self.plans = (policy_parts(strategy), policy_parts(old_plan))
+
+    def begin_flight(self):
+        states = [None, None]
+        tracker = memory.Tracker()
+        reference = q.e.a.Sensor(self.models)
+
+        @torch.inference_mode()
+        def choose(lane, contacts, left):
+            obs = reference.read(contacts, left)
+            fresh, hidden = tracker.update(contacts, left)
+            x = torch.tensor(
+                memory.inputs(left, contacts, hidden, fresh), dtype=torch.float32
+            ).view(1, 1, -1)
+            fields = []
+            for i, net in enumerate(self.nets):
+                logits, states[i] = net(x, states[i])
+                fields.append(logits.sigmoid().flatten().numpy())
+            for (settings, threshold), risk in zip(self.plans, fields, strict=True):
+                if not use_incumbent(lane, risk, settings[0], threshold):
+                    return blackout.choose(lane, obs[0], risk, settings)
+            return self.selector(lane, obs)
+
+        return choose

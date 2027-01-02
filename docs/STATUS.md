@@ -81,6 +81,13 @@ tests can expose weaknesses but cannot promote a pilot. The local
 [offline review](DODGE_LAB.md#offline-flight-review) checks saved evidence.
 Only the campaign runner can replay the models and register the result.
 
+[Relay Endurance](DODGE_LAB.md#relay-endurance) uses the entire promoted
+Hybrid as its baseline. The runner refits both attack generators against
+that baseline, trains a second forecast with Veil examples and tests
+adaptive switching on a separate set of 25,000 layouts. The offline
+reader checks both attack panels and the saved qualification. A failed
+promotion leaves the incumbent bundle in place.
+
 Start with the [source instructions](../README.md) and the [example or implementation](../examples/evaluate_no_render.py). Compare the observed result with the expected behavior before relying on it.
 
 Run `python scripts/check-public-source.py` with Python 3.10 or later for an offline link and inventory check. It does not install dependencies, start a service or validate application behavior.
@@ -107,6 +114,7 @@ The status labels below come from source or project notes. A TODO records an ide
 - [`tests/test_qualification.py`](../tests/test_qualification.py)
 - [`tests/test_predictive_lab.py`](../tests/test_predictive_lab.py)
 - [`tests/test_hybrid_lab.py`](../tests/test_hybrid_lab.py)
+- [`tests/test_relay_lab.py`](../tests/test_relay_lab.py)
 - [`tests/test_endurance_review.py`](../tests/test_endurance_review.py)
 - [`tests/test_adversarial_components.py`](../tests/test_adversarial_components.py)
 - [`tests/test_agents.py`](../tests/test_agents.py)

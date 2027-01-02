@@ -31,7 +31,7 @@ def restore(path, checkpoint):
 def load(folder):
     """Return a fresh policy for adaptive_lab.fly, with verified risk models."""
     record = json.loads((folder / "champion.json").read_bytes())
-    if record["schema"] not in (1, 2, 3) or record["reference"] != "safe":
+    if record["schema"] not in (1, 2, 3, 4) or record["reference"] != "safe":
         raise ValueError("Invalid Endurance record")
     models = []
     for i in range(2):
@@ -44,12 +44,22 @@ def load(folder):
 
         model = blackout.restore(folder / "forecast.pth", record["forecast"])
         return models, blackout.Controller(model, record["strategy"])
-    if record["schema"] == 3:
+    if record["schema"] in (3, 4):
         from scripts import blackout, emergence
 
         forecast = blackout.restore(folder / "emergence.pth", record["forecast"])
         selected = restore(folder / "selector.pth", record["selector"])
         policy = e.selector(selected, e.a.Profile(**record["profile"]))
+        if record["schema"] == 4:
+            prior = blackout.restore(folder / "incumbent.pth", record["incumbent"])
+            return models, emergence.Relay(
+                models,
+                policy,
+                prior,
+                record["incumbent_strategy"],
+                forecast,
+                record["strategy"],
+            )
         return models, emergence.Hybrid(models, policy, forecast, record["strategy"])
     if record["selector"] is None:
         return models, "safe"

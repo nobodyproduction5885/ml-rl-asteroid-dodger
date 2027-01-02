@@ -1027,3 +1027,128 @@ also requires the matching local manifest and four weight files. The
 confidence interval and stress summaries come from the runner. Repeating
 the neural evaluation still requires the original campaign environment.
 Generated reviews belong beside the private evidence, outside this repository.
+
+## Relay Endurance
+
+Use the promoted Hybrid bundle from the previous experiment. The runner
+checks its qualification, gates, replay counts and weight digests before
+using it as the incumbent. Use the CUDA Python environment and Rust
+compiler from Hybrid Endurance. Keep the private run and its parent
+qualification together.
+
+```sh
+python -I -B -u scripts/relay_lab.py --champion HYBRID_RUN/endurance-champion --output PRIVATE_PARENT
+python -I -B -S scripts/reviews/endurance.py --run RELAY_RUN
+```
+
+The first command prints a new directory. To recover an interrupted run
+add `--resume RELAY_RUN` with the same inputs and seed. The second command
+writes `Relay-Endurance.html` beside the completed report. The reader
+checks the frozen training and attack records and recounts the mean,
+short warnings and crashes in each stress panel. It verifies five weight
+files if the challenger earned a local export.
+
+### Training and control
+
+1. Fit Veil and Pincer separately against the complete Hybrid. Each of
+   five rounds evaluates 12 spawn distributions on eight shared layouts.
+   The Veil objective rewards short-warning impacts as well as early
+   crashes. Neither generator gets access to the ship's actions.
+2. Initialize a second recurrent forecast from Hybrid. Train for 32
+   epochs on 512 ordinary and 256 Veil sequences of 512 frames each.
+   The training labels use future contacts. Both pilots see only the
+   observation history available at the time of their decision.
+3. Compare eight fixed profiles on 1,024 ordinary and 512 Veil validation
+   layouts. Prefer fewer ordinary short warnings and no increase on Veil.
+   Within that set maximize the sum of mean survival ratios relative to
+   Hybrid. If no profile meets both criteria, try the ordinary criterion
+   alone, then all profiles. Freeze the winner before qualification.
+4. Update both forecasts every tick. When the new forecast's local risk
+   spread reaches its threshold, use its predictive planner. Otherwise
+   ask Hybrid to act from Relay's current lane. Hybrid can in turn use
+   its original selector. The independent baseline flies its own route.
+
+### Independent test
+
+The default training blocks start at 1400001 (Veil), 1400101 (Pincer)
+and 1401001 (forecast). Ordinary and Veil validation begin at 1500001
+and 1502001. Held-out attacks start at 1504001 and 1506001, with 1,024
+layouts per family and a 2,048-tick cap. Historical failures and attack
+tests stay separate from the promotion decision.
+
+The paired comparison uses 25,000 ordinary layouts beginning 100,000
+seeds after the validation start. The cap is 30,720 ticks. The report
+retains the historical column keys `safe`, `incumbent` and `hybrid` for
+Safe routes, Hybrid and Relay respectively. The runner reloads the
+models, repeats all panels, checks the route digests and replays every
+15,360-tick survivor in the original Python simulator.
+
+Promotion requires a positive lower bound on the paired 95% bootstrap
+interval, a mean gain above 5%, at least as many survivors at every
+milestone and no increase in crashes with eight or fewer ticks of
+warning. A winning bundle includes both forecasts and the original
+selector and risk models. The old bundle stays intact.
+
+The default test seeds 1600001 through 1625000 are now used.
+To test a future challenger, reserve a disjoint block with `--seed`
+and record the choice before evaluation. Repeating this run checks
+reproducibility only.
+
+### Relay results on the fresh test block
+
+**Hybrid retained.** Relay reduced short-warning crashes by 764 and
+averaged 14.81 more ticks (+0.78%). The 95% paired interval from 10,000
+bootstrap samples ran from -11.34 to +40.39 ticks. The gain fell below
+5% and 27 fewer flights cleared 7,680 ticks. Only the short-warning check
+passed. None of the three pilots survived the full challenge.
+
+| Measure on seeds 1600001 through 1625000 | Safe routes | Hybrid | Relay |
+| --- | ---: | ---: | ---: |
+| Mean ticks | 1,561.60 | 1,896.25 | 1,911.06 |
+| Survived 960 | 13,470 | 15,179 | 15,307 |
+| Survived 1,920 | 7,327 | 8,999 | 9,205 |
+| Survived 3,840 | 2,102 | 3,281 | 3,303 |
+| Survived 7,680 | 201 | 425 | 398 |
+| Survived 15,360 | 1 | 6 | 7 |
+| Survived 30,720 | 0 | 0 | 0 |
+| Short-warning collisions | 15,608 | 13,464 | 12,700 |
+
+Relay lasted longer on 8,013 layouts, shorter on 7,957 and tied on
+9,030. Its longest flight ended on tick 17,911 at seed 1623797. Hybrid
+reached tick 21,382. Short-warning crashes fell from 53.856% to 50.800%
+of layouts, a 5.67% relative reduction. Only Hybrid had such a crash on
+4,436 pairs and only Relay did on 3,672. The two-sided exact paired test
+gives p = 2.26e-17 for this secondary outcome. All 25,000 Relay flights
+eventually crashed.
+
+The RTX 3060 trained on 393,216 labeled frames including 131,072 Veil
+frames. A second run reproduced both generator histories and all learned
+tensors. Validation selected `16,24,11,11,45,3000@700` from eight profiles.
+A spread of seven percentage points within 16 lanes activates predictive
+escape. Hybrid handled 4,862,942 of 47,776,443 decisions (10.18%). Both
+strategies contributed on all 25,000 flights.
+
+| Attack | Hybrid mean | Relay mean | Paired 95% interval for change | Hybrid short warnings | Relay short warnings |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Veil | 758.04 | 825.36 | +24.27 to +110.27 | 680 | 634 |
+| Pincer | 980.80 | 1,090.11 | +59.55 to +159.54 | 562 | 486 |
+
+### What changed when switching or training was disabled
+
+An exploratory comparison kept the frozen planner settings and used
+1,024 additional pairs per panel. To measure switching, run the new
+forecast alone by removing the `@700` suffix and omitting the incumbent
+argument. To measure retraining, keep switching and use the original
+Hybrid forecast for both inputs. Each cell below gives the change in
+mean ticks for the complete Relay pilot relative to that control,
+with a paired 95% bootstrap interval.
+
+| Panel and first seed | With switching | With retraining |
+| --- | ---: | ---: |
+| Ordinary 1510001 | -7.12 (-48.72 to +33.82) | -110.06 (-216.52 to -0.48) |
+| Veil 1512001 | -3.43 (-20.84 to +13.79) | +39.65 (+10.56 to +68.38) |
+| Pincer 1514001 | +20.67 (+1.67 to +39.56) | +32.75 (-0.13 to +65.50) |
+
+These exploratory comparisons suggest a cost to applying the retrained
+forecast on ordinary flights. The intervals have no adjustment for
+multiple comparisons. The control pilots were never eligible for promotion.

@@ -419,12 +419,24 @@ fn main() {
     let n: usize = args[1].parse().unwrap();
     let blocks: usize = args[2].parse().unwrap();
     let selectors: usize = args[3].parse().unwrap();
-    let strategies: Vec<_> = args[6..]
+    let incumbent = (args.get(6).map(String::as_str) == Some("--incumbent")).then(|| {
+        assert_eq!(selectors, 1);
+        predictive::Profile::parse(&args[7])
+    });
+    let start = if incumbent.is_some() { 8 } else { 6 };
+    let strategies: Vec<_> = args[start..]
         .iter()
         .map(|s| predictive::Profile::parse(s))
         .collect();
     let count = selectors + strategies.len();
-    let fields = if strategies.is_empty() { 158 } else { 237 };
+    let fields = if incumbent.is_some() {
+        assert!(!strategies.is_empty());
+        316
+    } else if strategies.is_empty() {
+        158
+    } else {
+        237
+    };
     let profile = (args[4].parse().unwrap(), args[5].parse().unwrap());
     let training = count == 0;
     let weights = floats(selectors * 1730);
@@ -490,16 +502,30 @@ fn main() {
                     }
                     let x = game.lanes[k];
                     let mut delegated = false;
+                    // A handoff always starts at this pilot's current lane.
+                    // The incumbent's own trajectory cannot influence the challenger.
+                    let reference = || {
+                        if let Some(prior) = &incumbent {
+                            let risk = &predictions[i][LANES..];
+                            if !prior.use_incumbent(x, risk) {
+                                return prior.choose(x, &f.masks, risk);
+                            }
+                        }
+                        select(&options(x, f, profile), &weights[..1730])
+                    };
                     let a = if k == 0 {
                         route(x, f, 0.)
                     } else if k > selectors {
                         let pilot = &strategies[k - selectors - 1];
-                        if pilot.use_incumbent(x, predictions[i]) {
+                        let risk = &predictions[i][..LANES];
+                        if pilot.use_incumbent(x, risk) {
                             delegated = true;
-                            select(&options(x, f, profile), &weights[..1730])
+                            reference()
                         } else {
-                            pilot.choose(x, &f.masks, predictions[i])
+                            pilot.choose(x, &f.masks, risk)
                         }
+                    } else if incumbent.is_some() {
+                        reference()
                     } else {
                         select(&options(x, f, profile), &weights[(k - 1) * 1730..k * 1730])
                     };

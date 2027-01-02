@@ -87,6 +87,50 @@ class ReviewTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "differs"):
             review.render(self.root)
 
+    @patch.object(review, "STRESS_SIZE", 1)
+    def test_relay_review_uses_correct_baseline_and_audits_attacks(self):
+        settings = self.data["settings"]
+        settings["campaign"] = "relay"
+        write(self.root, "settings", settings)
+        write(self.root, "training", self.data["training"])
+        attacks = {"veil": {"id": 1}, "pincer": {"id": 2}}
+        self.data["generators"] = attacks
+        self.data["validation"].update(ordinary={}, veil={})
+        write(
+            self.root,
+            "frozen",
+            dict(
+                settings=settings,
+                training={},
+                attacks=attacks,
+                **self.data["validation"],
+            ),
+        )
+        for name, seed in (("veil", 4009), ("pincer", 6009)):
+            write(self.root, name, attacks[name])
+            write(self.root, f"batch-{seed}", [dict(self.case, seed=seed)])
+            self.data["stress"][name] = {
+                "first": seed,
+                "count": 1,
+                "pilots": {
+                    k: {"late": 1, "crashes": 1, "mean": 960} for k in review.PILOTS
+                },
+            }
+        self.save()
+        path = review.render(self.root)
+        self.assertEqual(path.name, "Relay-Endurance.html")
+        html = path.read_text(encoding="utf-8")
+        self.assertIn("Hybrid retained", html)
+        self.assertIn("Relay promoted", html)
+        self.assertNotIn("Selector", html)
+        self.data["stress"]["veil"]["pilots"]["hybrid"]["late"] = 0
+        self.save()
+        with self.assertRaisesRegex(ValueError, "Attack totals"):
+            review.load(self.root)
+        write(self.root, "pincer", {})
+        with self.assertRaisesRegex(ValueError, "training or validation"):
+            review.load(self.root)
+
     def test_record_edits_and_layout_substitution_are_detected(self):
         path = self.root / "batch-100009.json"
         path.write_text(path.read_text().replace("ticks", "steps"))
@@ -148,7 +192,9 @@ class ReviewTests(unittest.TestCase):
             self.root,
             "frozen",
             dict(
-                settings=self.data["settings"], training=digest, **self.data["validation"]
+                settings=self.data["settings"],
+                training=digest,
+                **self.data["validation"],
             ),
         )
         self.save()
@@ -175,6 +221,13 @@ class ReviewTests(unittest.TestCase):
         (bundle / "selector.pth").write_bytes(b"changed")
         with self.assertRaisesRegex(ValueError, "selector"):
             review.load(self.root)
+        (bundle / "selector.pth").write_bytes(b"fixture")
+        self.data["settings"]["campaign"] = "relay"
+        manifest.update(schema=4, incumbent=digest, incumbent_strategy="prior")
+        (bundle / "champion.json").write_text(json.dumps(manifest))
+        (bundle / "incumbent.pth").write_bytes(b"changed")
+        with self.assertRaisesRegex(ValueError, "incumbent"):
+            review.check_bundle(self.root, self.data, manifest["qualification_sha256"])
 
 
 if __name__ == "__main__":

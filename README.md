@@ -83,6 +83,12 @@ incumbent selector and predictive escape as the risk changes. Both controls
 and the frozen hybrid fly the same 25,000 fresh layouts through 30,720
 ticks. The runner verifies every path before registering a winner locally.
 
+[Relay Endurance](docs/DODGE_LAB.md#relay-endurance) trains fresh fog
+attacks against the promoted Hybrid. A second recurrent model learns
+where threats can emerge and hands control back to Hybrid when its
+forecasts show little variation across nearby lanes. Both pilots fly a
+new set of 25,000 paired layouts with the same six survival milestones.
+
 ## Try a small example
 
 Start with [`examples/evaluate_no_render.py`](examples/evaluate_no_render.py).

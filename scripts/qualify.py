@@ -77,12 +77,20 @@ def batch(
     forecasts=None,
     strategies=(),
     stream_factory=Stream,
+    incumbent=None,
 ):
     """All recurrent predictors consume only visible sensor histories."""
     if limit % BLOCK or not seeds or len(set(seeds)) != len(seeds):
         raise ValueError("Use distinct seeds and whole blocks")
     if strategies and (not players or forecasts is None):
         raise ValueError("Predictive flights require a reference and forecast")
+    if incumbent is not None:
+        from scripts.emergence import policy_parts
+
+        if len(players) != 1 or not strategies or any("@" not in s for s in strategies):
+            raise ValueError("Expected a hybrid incumbent and gated challengers")
+        incumbent_net, incumbent_strategy = incumbent
+        policy_parts(incumbent_strategy)
     if strategies:
         from scripts.blackout import parse
 
@@ -105,6 +113,7 @@ def batch(
         str(len(players)),
         str(profile.gain),
         str(profile.cap),
+        *(["--incumbent", incumbent_strategy] if incumbent is not None else []),
         *map(str, strategies),
     ]
     device = next(models[0].parameters()).device
@@ -112,6 +121,7 @@ def batch(
     streams = {s: stream_factory(s) for s in seeds}
     states = [None, None]
     forecast_state = None
+    incumbent_state = None
     paths = {s: [bytearray() for _ in range(count + 1)] for s in seeds}
     outcomes = {}
     with subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as child:
@@ -146,6 +156,9 @@ def batch(
                 if strategies:
                     prediction, forecast_state = forecasts(x, forecast_state)
                     fields.append(prediction.sigmoid())
+                if incumbent is not None:
+                    prior, incumbent_state = incumbent_net(x, incumbent_state)
+                    fields.append(prior.sigmoid())
                 values = torch.cat(fields, dim=2).cpu().numpy()
                 if not np.isfinite(values).all():
                     raise ValueError("Non-finite recurrent prediction")
@@ -178,6 +191,8 @@ def batch(
                     states = [h[:, keep, :].contiguous() for h in states]
                     if forecast_state is not None:
                         forecast_state = forecast_state[:, keep, :].contiguous()
+                    if incumbent_state is not None:
+                        incumbent_state = incumbent_state[:, keep, :].contiguous()
                     active = [active[i] for i in keep]
             if not count:
                 for s in seeds:

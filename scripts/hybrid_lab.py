@@ -79,12 +79,14 @@ def summary(rows, index):
     return result
 
 
-def rank(rows):
-    return {name: summary(rows, i) for i, name in enumerate((*CONTROLS, *PROFILES))}
+def rank(rows, profiles=None):
+    choices = PROFILES if profiles is None else profiles
+    return {name: summary(rows, i) for i, name in enumerate((*CONTROLS, *choices))}
 
 
-def select(clean, veil):
+def select(clean, veil, profiles=None):
     """Prefer fewer late crashes on both suites. Break ties in plan order."""
+    choices = PROFILES if profiles is None else profiles
 
     def merit(name):
         # Give each suite equal weight after normalizing to its incumbent.
@@ -93,12 +95,12 @@ def select(clean, veil):
         )
 
     pool = [
-        name for name in PROFILES if clean[name]["late"] < clean["incumbent"]["late"]
+        name for name in choices if clean[name]["late"] < clean["incumbent"]["late"]
     ]
     balanced = [
         name for name in pool if veil[name]["late"] <= veil["incumbent"]["late"]
     ]
-    return max(balanced or pool or PROFILES, key=merit)
+    return max(balanced or pool or choices, key=merit)
 
 
 def assess(cases, first):
@@ -276,14 +278,34 @@ def register(run, champion, training, choice):
     ):
         raise ValueError("Unqualified hybrid")
     original = json.loads((champion / "champion.json").read_bytes())
+    relay = report["settings"].get("campaign") == "relay"
+    if original["schema"] != (3 if relay else 1):
+        raise ValueError("Unexpected incumbent schema")
+    if relay:
+        if (
+            result["gates"]
+            != q.promotion_gates(
+                result["incumbent"], result["hybrid"], result["interval"]
+            )
+            or report["reproduced"]["validation"] != 1536
+        ):
+            raise ValueError("Inconsistent relay promotion")
+        previous.registry.load(champion)
     with tempfile.TemporaryDirectory(dir=run) as tmp:
         bundle = Path(tmp) / "bundle"
         bundle.mkdir()
         for name in ("risk-1.pth", "risk-2.pth", "selector.pth"):
             shutil.copyfile(champion / name, bundle / name)
         shutil.copyfile(run / "emergence.pth", bundle / "emergence.pth")
+        if relay:
+            dest = bundle / "incumbent.pth"
+            shutil.copyfile(champion / "emergence.pth", dest)
+            if q.digest(dest) != original["forecast"]["sha256"]:
+                raise ValueError("Changed incumbent forecast")
+            original["incumbent"] = e.deep.replay.snapshot(dest)
+            original["incumbent_strategy"] = original["strategy"]
         original.update(
-            schema=3,
+            schema=4 if relay else 3,
             forecast=training["checkpoint"],
             strategy=choice,
             previous=q.digest(champion / "champion.json"),

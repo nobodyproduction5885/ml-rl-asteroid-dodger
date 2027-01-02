@@ -1,4 +1,4 @@
-"""Audit a completed hybrid campaign and generate its offline flight viewer."""
+"""Audit a completed Hybrid or Relay campaign and generate its offline viewer."""
 
 import argparse
 import json
@@ -11,6 +11,7 @@ from random import Random
 PILOTS = ("safe", "incumbent", "hybrid")
 STAGES = (960, 1920, 3840, 7680, 15360, 30720)
 SIZE = 25000
+STRESS_SIZE = 1024
 ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -146,8 +147,10 @@ def check_bundle(run, report, report_digest):
             raise ValueError("Unexpected champion for unsuccessful run")
         return
     manifest = json.loads((folder / "champion.json").read_bytes())
+    relay = report["settings"].get("campaign") == "relay"
     if (
-        manifest["schema"] != 3
+        manifest["schema"] != (4 if relay else 3)
+        or (relay and not manifest.get("incumbent_strategy"))
         or manifest["qualification_sha256"] != report_digest
         or manifest["previous"] != report["settings"]["champion"]
         or manifest["strategy"] != report["validation"]["strategy"]
@@ -157,17 +160,48 @@ def check_bundle(run, report, report_digest):
         or len(manifest["risk"]) != 2
     ):
         raise ValueError("Mismatched champion bundle")
-    for name, record in zip(
-        ("risk-1", "risk-2", "selector", "emergence"),
-        [*manifest["risk"], manifest["selector"], manifest["forecast"]],
-        strict=True,
-    ):
+    records = {
+        "risk-1": manifest["risk"][0],
+        "risk-2": manifest["risk"][1],
+        "selector": manifest["selector"],
+        "emergence": manifest["forecast"],
+    }
+    if relay:
+        records["incumbent"] = manifest["incumbent"]
+    for name, record in records.items():
         path = folder / (name + ".pth")
         if (
             path.is_symlink()
             or sha256(path.read_bytes()).hexdigest() != record["sha256"]
         ):
             raise ValueError(f"Changed {name} weights")
+
+
+def check_relay(run, report, frozen):
+    settings = report["settings"]
+    generators = {k: read_record(run / f"{k}.json") for k in ("veil", "pincer")}
+    if (
+        report["generators"] != generators
+        or frozen["attacks"] != generators
+        or read_record(run / "training.json") != report["training"]
+        or any(frozen[k] != report["validation"][k] for k in ("ordinary", "veil"))
+    ):
+        raise ValueError("Relay training or validation changed")
+    for i, family in enumerate(generators):
+        first = settings["start"] + 4000 + i * 2000
+        attack = report["stress"][family]
+        if (attack["first"], attack["count"]) != (first, STRESS_SIZE):
+            raise ValueError("Invalid attack panel")
+        cases = list(batches(run, first, STRESS_SIZE, settings["batch"]))
+        for j, pilot in enumerate(PILOTS):
+            rows = [c["results"][j] for c in cases]
+            totals = attack["pilots"][pilot]
+            if (
+                totals["mean"] != sum(r["ticks"] for r in rows) / STRESS_SIZE
+                or totals["late"] != sum(0 < r["warning"] <= 8 for r in rows)
+                or totals["crashes"] != sum(r["collision"] for r in rows)
+            ):
+                raise ValueError("Attack totals changed")
 
 
 def load(run):
@@ -191,6 +225,8 @@ def load(run):
     ):
         raise ValueError("Incomplete qualification")
     check_bundle(run, report, sha256(raw).hexdigest())
+    if settings.get("campaign") == "relay":
+        check_relay(run, report, frozen)
     long_path = run / "long-flights.json"
     if sha256(long_path.read_bytes()).hexdigest() != report["long_flights_sha256"]:
         raise ValueError("Changed long-flight record")
@@ -207,7 +243,7 @@ def load(run):
     if expected or len(flights) != report["verified_long_flights"]:
         raise ValueError("Long flights missing")
     flights.sort(key=lambda f: -f["ticks"])
-    return {
+    data = {
         "flights": flights,
         "comparison": result,
         "stages": STAGES,
@@ -215,17 +251,28 @@ def load(run):
         "attacks": report["stress"],
         "strategy": report["validation"]["strategy"],
     }
+    if settings.get("campaign") == "relay":
+        data["relay"] = True
+    return data
 
 
 def render(run):
     run = run.resolve()
     if run.is_relative_to(ROOT):
         raise ValueError("Keep generated reviews outside the checkout")
-    data = json.dumps(load(run), allow_nan=False, separators=(",", ":")).replace(
+    audited = load(run)
+    data = json.dumps(audited, allow_nan=False, separators=(",", ":")).replace(
         "<", "\\u003c"
     )
     template = Path(__file__).with_suffix(".html").read_text(encoding="utf-8")
-    output = run / "Hybrid-Endurance.html"
+    pilot, base = (
+        ("Relay", "Hybrid") if audited.get("relay") else ("Hybrid", "Selector")
+    )
+    for key, name in (("PILOT", pilot), ("BASE", base)):
+        template = template.replace(f"__{key}__", name).replace(
+            f"__{key}_LOWER__", name.lower()
+        )
+    output = run / f"{pilot}-Endurance.html"
     page = template.replace("__CAMPAIGN__", data).encode()
     if output.is_symlink() or output.exists() and output.read_bytes() != page:
         raise ValueError("Existing review differs")
